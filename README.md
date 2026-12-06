@@ -4,6 +4,25 @@
 
 一次命令，扫一个目录，输出**坏味道**与**架构缺陷**清单。覆盖 C / C++ / Python / Java / Rust / Go / JS / TS 八种语言，按文件扩展名自动识别。
 
+## 安装
+
+预编译二进制在 [Releases](https://github.com/chenzhi-9019/code-analysis/releases)：
+
+| 平台 | 产物 |
+|---|---|
+| Windows x86_64 | `code-analy-1.0.0-x86_64-pc-windows-msvc.zip` |
+| Windows arm64 | `code-analy-1.0.0-aarch64-pc-windows-msvc.zip` |
+| Linux x86_64 | `code-analy-1.0.0-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux arm64 | `code-analy-1.0.0-aarch64-unknown-linux-gnu.tar.gz` |
+
+从源码构建：
+
+```bash
+cargo build --release -p code-analy-cli   # 产物：target/release/code-analy
+```
+
+## 用法
+
 ```bash
 cargo build -p code-analy-cli
 ./target/debug/code-analy --dir PATH --worker-num 8 > report.json
