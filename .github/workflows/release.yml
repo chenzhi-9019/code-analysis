@@ -23,16 +23,16 @@ jobs:
           # 交叉编译要额外配 C 工具链，原生编译最省也最不容易出错。
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            archive: zip
+            ext: .exe
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
-            archive: zip
+            ext: .exe
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-            archive: tar.gz
+            ext: ""
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
-            archive: tar.gz
+            ext: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -50,28 +50,28 @@ jobs:
       - name: Build
         run: cargo build --release --locked -p code-analy-cli --target ${{ matrix.target }}
 
-      - name: Package (unix)
-        if: matrix.archive == 'tar.gz'
+      # 直接发裸二进制：不改扩展名以外的任何东西，Windows 下 download 即用；
+      # Linux 二进制没有打包外壳，下载后需要 chmod +x（README 已写明）。
+      - name: Stage binary (unix)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
-          name="${BIN}-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)-${{ matrix.target }}"
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
           mkdir -p dist
-          cp "target/${{ matrix.target }}/release/${BIN}" "dist/${BIN}"
-          tar -C dist -czf "dist/${name}.tar.gz" "${BIN}"
-          rm "dist/${BIN}"
+          out="dist/${BIN}-${version}-${{ matrix.target }}"
+          cp "target/${{ matrix.target }}/release/${BIN}" "$out"
+          chmod +x "$out"
           ls -l dist
 
-      - name: Package (windows)
-        if: matrix.archive == 'zip'
+      - name: Stage binary (windows)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-          $name = "$env:BIN-$version-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/$env:BIN.exe" "dist/$env:BIN.exe"
-          Compress-Archive -Path "dist/$env:BIN.exe" -DestinationPath "dist/$name.zip" -Force
-          Remove-Item "dist/$env:BIN.exe"
+          $out = "dist/$env:BIN-$version-${{ matrix.target }}.exe"
+          Copy-Item "target/${{ matrix.target }}/release/$env:BIN.exe" $out
           Get-ChildItem dist
 
       - name: Upload artifact

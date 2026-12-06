@@ -1,6 +1,6 @@
 # code-analy
 
-当前版本 **1.0.0**。预编译二进制见 [Releases](https://github.com/chenzhi-9019/code-analysis/releases)。
+当前版本 **1.0.1**。预编译二进制见 [Releases](https://github.com/chenzhi-9019/code-analysis/releases)。
 
 一次命令，扫一个目录，输出**坏味道**与**架构缺陷**清单。覆盖 C / C++ / Python / Java / Rust / Go / JS / TS 八种语言，按文件扩展名自动识别。
 
@@ -8,12 +8,21 @@
 
 预编译二进制在 [Releases](https://github.com/chenzhi-9019/code-analysis/releases)：
 
-| 平台 | 产物 |
-|---|---|
-| Windows x86_64 | `code-analy-1.0.0-x86_64-pc-windows-msvc.zip` |
-| Windows arm64 | `code-analy-1.0.0-aarch64-pc-windows-msvc.zip` |
-| Linux x86_64 | `code-analy-1.0.0-x86_64-unknown-linux-gnu.tar.gz` |
-| Linux arm64 | `code-analy-1.0.0-aarch64-unknown-linux-gnu.tar.gz` |
+Release 里直接是**裸二进制**（不打包），下载即用：
+
+| 平台 | 产物 | 下载后 |
+|---|---|---|
+| Windows x86_64 | `code-analy-1.0.1-x86_64-pc-windows-msvc.exe` | 直接运行 |
+| Windows arm64 | `code-analy-1.0.1-aarch64-pc-windows-msvc.exe` | 直接运行 |
+| Linux x86_64 | `code-analy-1.0.1-x86_64-unknown-linux-gnu` | `chmod +x` 后运行 |
+| Linux arm64 | `code-analy-1.0.1-aarch64-unknown-linux-gnu` | `chmod +x` 后运行 |
+
+```bash
+# Linux 示例
+curl -LO https://github.com/chenzhi-9019/code-analysis/releases/latest/download/code-analy-1.0.1-x86_64-unknown-linux-gnu
+chmod +x code-analy-1.0.1-x86_64-unknown-linux-gnu
+./code-analy-1.0.1-x86_64-unknown-linux-gnu --version
+```
 
 从源码构建：
 

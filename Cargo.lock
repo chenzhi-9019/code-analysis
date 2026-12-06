@@ -123,7 +123,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "code-analy-cli"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "clap",
  "code-analy-core",
@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "code-analy-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "ignore",
  "petgraph",
@@ -144,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "code-analy-lang"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "code-analy-core",
  "rayon",
