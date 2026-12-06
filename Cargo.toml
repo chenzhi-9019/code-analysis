@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = ["crates/cli", "crates/core", "crates/lang"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.85"
+
+[workspace.dependencies]
+code-analy-core = { path = "crates/core" }
+code-analy-lang = { path = "crates/lang" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+rayon = "1"
+ignore = "0.4"
+petgraph = "0.8"
+tree-sitter = "0.27"
+tree-sitter-rust = "0.24"
+tree-sitter-go = "0.25"
+tree-sitter-python = "0.25"
+tree-sitter-java = "0.23"
+tree-sitter-javascript = "0.25"
+tree-sitter-typescript = "0.23"
+tree-sitter-c = "0.24"
+tree-sitter-cpp = "0.23"

@@ -1,0 +1,211 @@
+{
+  "note": "锚点用 rule_id + file + line（line 是允许 ±2 行容差的中点）",
+  "true_positives": [
+    {
+      "rule_id": "long_function",
+      "file": "cli/src/main",
+      "line": 105,
+      "why": "run() 86 行里串起 abi 自检、scan、extract、symbols::resolve、三组规则、Report 组装与退出码六件事，任何一种阶段失败路径都要改这个函数"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "core/src/graph",
+      "line": 61,
+      "why": "DepGraph::build 92 行同时做节点集合回退推导、resolved 边解析与 basename 消歧、fan_in/fan_out 统计、模块 LOC 汇总、阈值插值五件事"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "core/src/rules",
+      "line": 357,
+      "why": "feature_envy 80 行里塞了「每模块取文档序首函数」「按 from_module 聚合 refs」「算跨模块占比与主导目标」「拼 finding」四段彼此可独立测试的逻辑"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "lang/src/parser",
+      "line": 165,
+      "why": "extract_one 74 行里 8 个语言分支各写 3 行几乎重复的 (extract, imports, defs) 三元组，占掉函数一半以上篇幅"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "core/src/scan",
+      "line": 68,
+      "why": "scan_dir 52 行同时管根目录校验、ignore walker 配置、跳过目录策略、语言归类、四个统计计数器的累加"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "lang/src/extractor/mod",
+      "line": 142,
+      "why": "collect_tokens_with 50 行在一个函数里同时处理 extra_comments/extra_literals 对叶子类型的覆盖、四种叶子行为分派、下行与回溯两套游标状态"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "core/src/graph",
+      "line": 383,
+      "why": "shortest_cycle 55 行把「对每个后继做 BFS」「父指针回溯还原路径」「跨后继比较取最短环」三段逻辑写在一个函数体里"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "core/src/clones",
+      "line": 380,
+      "why": "cluster_findings 54 行依次做并查集初始化、pair 合并、簇成员聚合、簇档位聚合、finding 生成五步，任一步变化都要顺着同一函数读"
+    },
+    {
+      "rule_id": "too_many_args",
+      "file": "lang/src/extractor/mod",
+      "line": 196,
+      "why": "score_complexity 有 7 个参数：node/src/depth 之外还有两份节点 kind 名单和两个 &mut 累加器，递归调用时 7 个实参要逐个照抄"
+    },
+    {
+      "rule_id": "duplicate",
+      "file": "lang/src/extractor/mod",
+      "line": 75,
+      "why": "extractor/mod.rs 的 walk()（含逆序入栈保证文档序）在 8 个 symbols/*.rs 里各抄了一份 for_each_node，函数体逐字相同只换了参数名"
+    },
+    {
+      "rule_id": "duplicate",
+      "file": "lang/src/extractor/c",
+      "line": 229,
+      "why": "parse_sample() 在 8 个 extractor 里逐字相同，唯一差异是 set_language 用的 grammar 常量名"
+    },
+    {
+      "rule_id": "duplicate",
+      "file": "lang/src/symbols/c",
+      "line": 15,
+      "why": "symbols/c.rs 与 symbols/cpp.rs 的 imports() 函数体逐字相同（identical 档），头文件名取末段去扩展名的逻辑完全没有复用"
+    },
+    {
+      "rule_id": "duplicate",
+      "file": "lang/src/extractor/c",
+      "line": 72,
+      "why": "extractor/c.rs 与 cpp.rs 的 func_from() 20 行逐字相同，构造 Func 的字段赋值在 C/C++ 之间没有任何语言差异"
+    },
+    {
+      "rule_id": "duplicate",
+      "file": "lang/src/extractor/go",
+      "line": 63,
+      "why": "go/java/js/python/ts 五个 extractor 的 extract() 入口逐字相同（refers_from_imports + walk 分派 + 返回），只有 crate::symbols::<lang> 一处不同"
+    },
+    {
+      "rule_id": "duplicate",
+      "file": "core/src/clones",
+      "line": 642,
+      "why": "findings_are_sorted_by_location 与 disjoint_pairs_are_reported_as_separate_clusters 都构造两对互不相干的重复函数再断言 2 条 finding 的位置，只是断言侧重排序 vs 分簇"
+    }
+  ],
+  "false_positives": [
+    {
+      "rule_id": "unused_abstraction",
+      "file": "cli/src/main",
+      "line": 61,
+      "why": "default_workers 被 clap 的 #[arg(default_value_t = default_workers())] 属性调用一次（cli/src/main:20），属性 token tree 里的调用点收集不到，它绝不是死代码"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "core/src/graph",
+      "line": 473,
+      "why": "fmt_num 在 graph:292/297/330/335 四处 format! 的实参里被调用，format! 的实参是 token tree 不是 call_expression，所以 facts.calls 里一次都收不到"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "cli/tests/integration",
+      "line": 39,
+      "why": "normalise 只在 assert_eq!(normalise(&actual), expected, ...)（integration:108-112）里被调用，宏实参同样不进调用点集合"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "core/src/report",
+      "line": 142,
+      "why": "测试构造器 finding() 的所有调用都写在 vec![...] 里（report:176-179/199/209），被 vec! 宏包住的构造调用一次也收不到"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "core/src/rules",
+      "line": 539,
+      "why": "测试构造器 call() 只出现在 rules:783-788 的 let calls = vec![call(...), ...] 中，被 vec! 宏包住，不是真正的无引用"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "core/src/rules",
+      "line": 565,
+      "why": "too_many_args_hits_the_p95_floor_and_explains_its_source 是 #[test] 函数，由 libtest 按注册表调用，任何调用点集合里都不会出现它的名字"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "core/src/clones",
+      "line": 534,
+      "why": "identical_body_yields_one_finding_at_first_location 是 #[test] 函数，调用方是测试框架而不是仓库内代码"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "core/src/settings",
+      "line": 248,
+      "why": "seg_is_piecewise_linear_with_mid_at_half 是 #[test] 函数，同样只被测试框架调用"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "core/src/metrics",
+      "line": 47,
+      "why": "empty_input_is_zero 是 #[test] 函数，名字不出现在任何调用表达式里是测试用例的正常形态"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "lang/src/parser",
+      "line": 287,
+      "why": "module_id_is_relative_and_extensionless 是 #[test] 函数，被测试框架按注册表调用"
+    },
+    {
+      "rule_id": "feature_envy",
+      "file": "core/src/scan",
+      "line": 47,
+      "why": "dominant 目标是 std（3 条），跨模块 100% 是任何 Rust 文件的常态；规则只算「跨模块引用占比」而不校验是否真的单一依恋某个对象（rules:394-416）"
+    },
+    {
+      "rule_id": "feature_envy",
+      "file": "lang/src/parser",
+      "line": 24,
+      "why": "11 条出向引用里 4 条指向 std，其余是 tree_sitter 与 crate 内模块，属于标准库与解析库的正常使用，不是对某个模块数据的依恋"
+    },
+    {
+      "rule_id": "feature_envy",
+      "file": "cli/tests/integration",
+      "line": 11,
+      "why": "4/4 出向引用、最多指向 std（3 条）；集成测试文件本来就是「没有本模块」的消费方，跨模块占比 100% 没有信息量"
+    },
+    {
+      "rule_id": "feature_envy",
+      "file": "core/src/report",
+      "line": 59,
+      "why": "dominant 是 `*` 且只有 1 条边，5/5 只说明「所有 import 都跨模块」，根本不存在被依恋的具体模块，detail 里的「最多指向 *」就是自证"
+    },
+    {
+      "rule_id": "duplicate",
+      "file": "core/src/graph",
+      "line": 780,
+      "why": "edges_to_unknown_modules_are_ignored 与 fewer_than_two_nodes_returns_empty_even_with_a_self_loop 都只有一句 assert!(detect(...).is_empty())，标识符归一化后 token 流相同，但测的是「未知模块边被过滤」与「节点数下限」两条完全不同的不变量"
+    },
+    {
+      "rule_id": "duplicate",
+      "file": "core/src/facts",
+      "line": 161,
+      "why": "instability_handles_isolated_module 验孤立模块 I=0，loc_is_inclusive 验 loc() 含端点，两者只因「结构体字面量 + assert 数值」的骨架相同被配成 renamed 对，语义零重叠"
+    },
+    {
+      "rule_id": "duplicate",
+      "file": "lang/src/extractor/c",
+      "line": 243,
+      "why": "extracts_functions_and_struct_with_parameter_counts 与 js/python 的同名测试断言的是各自语法的不同事实（C 的 (void) 零参数、JS 的匿名箭头函数不计入），同形不同义"
+    },
+    {
+      "rule_id": "hub_like",
+      "file": "core/src/facts",
+      "line": 1,
+      "why": "facts 是纯 IR 模块，fan_in=4/fan_out=0 是依赖图底部最稳定的正常形态；阈值取 P90=3 等价于「被 4 个模块 import 就报」，公共数据类型必然命中"
+    },
+    {
+      "rule_id": "hub_like",
+      "file": "core/src/settings",
+      "line": 1,
+      "why": "settings 的 fan_in=4 来自各规则模块读阈值、fan_out=2 只依赖 facts；集中配置模块被多处引用是设计意图，不是耦合缺陷"
+    }
+  ]
+}

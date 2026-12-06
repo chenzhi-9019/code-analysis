@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "counts_by_rule": {
+    "duplicate": 1,
+    "long_function": 1,
+    "too_many_args": 1
+  },
+  "findings": [
+    {
+      "rule_id": "duplicate",
+      "file": "report",
+      "line": 1,
+      "end": 13,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "settle",
+      "line": 1,
+      "end": 48,
+      "severity": "high",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "too_many_args",
+      "file": "signature",
+      "line": 1,
+      "end": 4,
+      "severity": "high",
+      "confidence": "high"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+[package]
+name = "code-analy-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "code-analy"
+path = "src/main.rs"
+
+[dependencies]
+code-analy-core.workspace = true
+code-analy-lang.workspace = true
+clap.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

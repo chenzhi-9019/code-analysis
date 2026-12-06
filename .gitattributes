@@ -1,0 +1,8 @@
+# 统一换行：仓库里一律 LF，避免 Windows 上 autocrlf 造成的整文件 diff
+* text=auto eol=lf
+
+# 二进制/归档不要当文本处理
+*.png binary
+*.jpg binary
+*.zip binary
+*.tar.gz binary

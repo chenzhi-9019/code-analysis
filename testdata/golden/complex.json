@@ -1,0 +1,120 @@
+{
+  "version": 2,
+  "counts_by_rule": {
+    "cyclic_dependency": 1,
+    "duplicate": 1,
+    "god_component": 1,
+    "hub_like": 1,
+    "large_type": 1,
+    "long_function": 3,
+    "too_many_args": 2,
+    "unstable_dependency": 1,
+    "unused_abstraction": 2
+  },
+  "findings": [
+    {
+      "rule_id": "duplicate",
+      "file": "go/adjust/adjust",
+      "line": 6,
+      "end": 31,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "go/pipeline/pipeline",
+      "line": 33,
+      "end": 224,
+      "severity": "high",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "go/pipeline/pipeline",
+      "line": 33,
+      "end": 224,
+      "severity": "medium",
+      "confidence": "low"
+    },
+    {
+      "rule_id": "unused_abstraction",
+      "file": "python/core",
+      "line": 89,
+      "end": 97,
+      "severity": "medium",
+      "confidence": "low"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "python/pipeline",
+      "line": 9,
+      "end": 52,
+      "severity": "high",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "too_many_args",
+      "file": "python/pipeline",
+      "line": 9,
+      "end": 52,
+      "severity": "high",
+      "confidence": "high"
+    },
+    {
+      "rule_id": "cyclic_dependency",
+      "file": "rust/src/alpha",
+      "line": 1,
+      "end": 1,
+      "severity": "high",
+      "confidence": "high"
+    },
+    {
+      "rule_id": "god_component",
+      "file": "rust/src/alpha",
+      "line": 1,
+      "end": 1,
+      "severity": "medium",
+      "confidence": "low"
+    },
+    {
+      "rule_id": "too_many_args",
+      "file": "rust/src/alpha",
+      "line": 27,
+      "end": 50,
+      "severity": "high",
+      "confidence": "high"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "rust/src/alpha",
+      "line": 79,
+      "end": 254,
+      "severity": "high",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "hub_like",
+      "file": "rust/src/beta",
+      "line": 1,
+      "end": 1,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "unstable_dependency",
+      "file": "rust/src/beta",
+      "line": 1,
+      "end": 1,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "large_type",
+      "file": "rust/src/domain",
+      "line": 53,
+      "end": 70,
+      "severity": "medium",
+      "confidence": "medium"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "counts_by_rule": {
+    "duplicate": 1,
+    "large_type": 1,
+    "long_function": 1,
+    "too_many_args": 1
+  },
+  "findings": [
+    {
+      "rule_id": "duplicate",
+      "file": "Report",
+      "line": 2,
+      "end": 8,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "large_type",
+      "file": "Settlement",
+      "line": 1,
+      "end": 50,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "long_function",
+      "file": "Settlement",
+      "line": 2,
+      "end": 49,
+      "severity": "high",
+      "confidence": "medium"
+    },
+    {
+      "rule_id": "too_many_args",
+      "file": "Signature",
+      "line": 2,
+      "end": 5,
+      "severity": "high",
+      "confidence": "high"
+    }
+  ]
+}
