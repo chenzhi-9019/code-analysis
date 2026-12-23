@@ -1,4 +1,4 @@
-//! 重复检测：长度分桶、Overlap 粗筛、档位判定与按簇合并。
+//! 重复检测：长度分桶、档位判定、Overlap 校验与按簇合并。
 //!
 //! 输入是 [`crate::facts::Func::token_bag`]：extractor 已把标识符折叠成 `ID`、
 //! 把字面量折叠成 `LIT`、丢弃注释，所以本模块拿到的只是结构骨架。
@@ -6,8 +6,8 @@
 //! 流程固定为六步：
 //! 1. 尺寸下限：`token_bag.len()` 小于 `duplicate.min_tokens`（来自 [`Settings`]）的函数直接跳过；
 //! 2. 长度分桶：下界 20/30/50/80/120/200，最后一桶无上界，**相邻桶也互相比较**；
-//! 3. 粗筛：`overlap = |A∩B| / min(|A|,|B|)`（多重集口径），阈值 `duplicate.overlap`；
-//! 4. 精排：按 [`Tier`] 三档判定，判据见 [`classify`]；
+//! 3. 先排除长度差过大的函数对，再按 [`Tier`] 三档判定，判据见 [`classify`]；
+//! 4. 校验：`overlap = |A∩B| / min(|A|,|B|)`（多重集口径），阈值 `duplicate.overlap`；
 //! 5. 合并：通过阈值的函数对用并查集连成簇，**每簇只产出一条 finding**，
 //!    单函数不参与任何重复时不产出；
 //! 6. 单桶 pair 数超 [`MAX_PAIRS_PER_BUCKET`] 时整桶跳过（静默，由调用方统计）。
@@ -25,7 +25,7 @@
 //! - 序列完全相同 → `identical`（Type-1，也可能是被归一化抹平的 Type-2）；
 //! - 等长且滑动对齐后逐位差异 ≤ 20% → `renamed`（对 Type-2 的结构近似）；
 //! - 相同前缀 + 相同后缀合计 ≥ 80% → `modified`（中段少/多出 ≤ 20% 的 Type-3）；
-//! - 其余通过粗筛的候选丢弃：有序性差太远，任何一档都不成立，宁可漏报不误报。
+//! - 其余候选丢弃：有序性差太远，任何一档都不成立，宁可漏报不误报。
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -212,7 +212,7 @@ fn compare_group(
     }
 }
 
-/// Overlap 粗筛与档位判定都通过后，记录一条待合并的函数对。
+/// 档位判定与 Overlap 校验都通过后，记录一条待合并的函数对。
 fn consider(
     candidates: &[&Func],
     left_index: usize,
@@ -221,17 +221,24 @@ fn consider(
     pairs: &mut Vec<DuplicatePair>,
 ) {
     let (left, right) = (candidates[left_index], candidates[right_index]);
-    let overlap = overlap(&left.token_bag, &right.token_bag);
-    if overlap < overlap_threshold {
+    let (a, b) = (&left.token_bag, &right.token_bag);
+    // 异长序列只能靠首尾锚点匹配，即使短序列全匹配也不能低于下限。
+    if (a.len().min(b.len()) as f64) < MODIFIED_ANCHOR * a.len().max(b.len()) as f64 {
         return;
     }
-    if let Some(tier) = classify(left, right) {
-        pairs.push(DuplicatePair {
-            left: left_index,
-            right: right_index,
-            tier,
-        });
+    let Some(tier) = classify(left, right) else {
+        return;
+    };
+    // 结构匹配已保证至少 80% 共享 token，仅对更严格的阈值建立计数表。
+    let guaranteed = MODIFIED_ANCHOR.min(1.0 - RENAME_TOLERANCE);
+    if overlap_threshold > guaranteed && overlap(a, b) < overlap_threshold {
+        return;
     }
+    pairs.push(DuplicatePair {
+        left: left_index,
+        right: right_index,
+        tier,
+    });
 }
 
 /// 多重集交集的占比：`|A∩B| / min(|A|,|B|)`。
@@ -280,7 +287,7 @@ fn classify(left: &Func, right: &Func) -> Option<Tier> {
     }
     let left = left_bag.as_slice();
     let right = right_bag.as_slice();
-    if left.len() == right.len() && shifted_mismatch_ratio(left, right) <= RENAME_TOLERANCE {
+    if left.len() == right.len() && matches_shifted(left, right) {
         return Some(Tier::Renamed);
     }
     if anchored_ratio(left, right) >= MODIFIED_ANCHOR {
@@ -289,34 +296,19 @@ fn classify(left: &Func, right: &Func) -> Option<Tier> {
     None
 }
 
-/// 等长序列在 `±RENAME_TOLERANCE * len` 滑动窗口内的最小逐位差异比例。
-///
-/// 位移本身造成的 `|d|` 个对不齐的位置也算差异，避免靠大位移换低差异。
-fn shifted_mismatch_ratio(left: &[String], right: &[String]) -> f64 {
-    let len = left.len();
-    if len == 0 {
-        return 1.0;
-    }
-
-    let slack = (len as f64 * RENAME_TOLERANCE).floor() as isize;
-    let mut best = 1.0_f64;
-    for shift in -slack..=slack {
-        let mut mismatched = 0;
-        let mut compared = 0;
-        for (index, token) in left.iter().enumerate() {
-            let other = index as isize + shift;
-            if other < 0 || other >= len as isize {
-                continue;
-            }
-            compared += 1;
-            if *token != right[other as usize] {
-                mismatched += 1;
-            }
-        }
-        let ratio = (mismatched + (len - compared)) as f64 / len as f64;
-        best = best.min(ratio);
-    }
-    best
+/// 先试原位，再向两侧滑动。位移占用同一差异预算。
+fn matches_shifted(left: &[String], right: &[String]) -> bool {
+    debug_assert_eq!(left.len(), right.len());
+    let budget = (left.len() as f64 * RENAME_TOLERANCE).floor() as usize;
+    let within = |a: &[String], b: &[String], shift: usize| {
+        a[shift..]
+            .iter()
+            .zip(b)
+            .filter(|(x, y)| x != y)
+            .nth(budget - shift)
+            .is_none()
+    };
+    within(left, right, 0) || (1..=budget).any(|d| within(left, right, d) || within(right, left, d))
 }
 
 /// 相同前缀 + 相同后缀占较长序列的比例，是「中段少/多出 ≤20%」的等价刻画。
@@ -528,6 +520,16 @@ mod tests {
     /// 默认灵敏度（s=0.5）下跑一遍：min_tokens=20、overlap=0.70，等价于首版行为。
     fn detect_default(facts: &Facts) -> Vec<Finding> {
         detect(facts, &Settings::new(0.5, facts))
+    }
+
+    #[test]
+    fn shifts_consume_the_mismatch_budget_in_both_directions() {
+        let left = tokens_of(&["a", "b", "c", "d", "e"]);
+        let right = tokens_of(&["b", "c", "d", "e", "f"]);
+        assert!(matches_shifted(&left, &right));
+        assert!(matches_shifted(&right, &left));
+        let too_far = tokens_of(&["c", "d", "e", "f", "g"]);
+        assert!(!matches_shifted(&left, &too_far));
     }
 
     #[test]
