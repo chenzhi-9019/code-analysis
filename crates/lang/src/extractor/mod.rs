@@ -1,4 +1,4 @@
-﻿//! AST → facts 的翻译：每种语言一个子模块，形状由 `FileFacts` 固定。
+//! AST → facts 的翻译：每种语言一个子模块，形状由 `FileFacts` 固定。
 
 use code_analy_core::facts::{Func, Refer, Type};
 
@@ -12,7 +12,7 @@ pub mod rust;
 pub mod ts;
 
 /// 一个文件抽出的事实。
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FileFacts {
     pub funcs: Vec<Func>,
     pub tys: Vec<Type>,
@@ -171,11 +171,7 @@ pub fn count_field_access(
             .split(|c: char| !(c.is_alphanumeric() || c == '_'))
             .next()
             .unwrap_or("");
-        if trimmed.starts_with("self")
-            || trimmed.starts_with("this")
-            || head == "self"
-            || head == "this"
-        {
+        if head == "self" || head == "this" {
             own += 1;
         } else if param_receivers.iter().any(|p| p == head) {
             // 只有「访问了参数上的字段」才算他人数据；`args.dir` 这类局部变量不算——
@@ -207,6 +203,7 @@ pub fn collect_macro_idents(
                     calls.push(code_analy_core::facts::Call {
                         file: module_id.to_string(),
                         name: name.to_string(),
+                        ..Default::default()
                     });
                 }
             }
@@ -225,8 +222,7 @@ pub fn collect_macro_idents(
 /// 收集调用点：`call_kinds` 由各语言给出（Rust/Go/JS/TS/C/C++ 是 `call_expression`，
 /// Python 是 `call`，Java 是 `method_invocation`）。
 ///
-/// 只取被调方的**最后一段名字**（`a.b.Foo()` → `Foo`、`Foo::bar()` → `bar`）：
-/// 没有类型系统，无法回答「调到哪个定义」，只能回答「这个名字被调过」。
+/// 收集调用位置、接收者、参数个数和最内层函数位置，解析阶段再关联定义。
 pub fn collect_calls(
     root: tree_sitter::Node<'_>,
     src: &str,
@@ -245,19 +241,51 @@ pub fn collect_calls(
         let Some(callee) = callee else {
             return;
         };
-        let raw = text(callee, src);
-        let name = raw
-            .rsplit(['.', ':'])
-            .find(|segment| {
-                !segment.is_empty() && segment.chars().all(|c| c.is_alphanumeric() || c == '_')
-            })
-            .unwrap_or("");
-        if name.is_empty() {
+        let mut symbol = callee;
+        let receiver = callee
+            .child_by_field_name("argument")
+            .or_else(|| callee.child_by_field_name("object"))
+            .or_else(|| callee.child_by_field_name("value"))
+            .or_else(|| node.child_by_field_name("object"))
+            .map(|r| text(r, src).to_string())
+            .unwrap_or_default();
+        while let Some(n) = symbol
+            .child_by_field_name("field")
+            .or_else(|| symbol.child_by_field_name("attribute"))
+            .or_else(|| symbol.child_by_field_name("property"))
+            .or_else(|| symbol.child_by_field_name("name"))
+            .or_else(|| symbol.child_by_field_name("function"))
+        {
+            symbol = n;
+        }
+        let name = text(symbol, src)
+            .rsplit(['.', ':', '>'])
+            .next()
+            .unwrap_or("")
+            .trim();
+        if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
             return;
         }
+        let mut parent = node.parent();
+        let mut caller = String::new();
+        while let Some(p) = parent {
+            if crate::flow::function(p.kind()) {
+                caller = format!("{module_id}:{}", p.start_position().row + 1);
+                break;
+            }
+            parent = p.parent();
+        }
         calls.push(code_analy_core::facts::Call {
-            file: module_id.to_string(),
-            name: name.to_string(),
+            file: module_id.to_owned(),
+            name: name.to_owned(),
+            receiver,
+            caller,
+            line: node.start_position().row + 1,
+            column: node.start_position().column + 1,
+            argc: node
+                .child_by_field_name("arguments")
+                .map(|a| a.named_child_count()),
+            target: None,
         });
     });
     calls.sort();
@@ -386,6 +414,8 @@ pub fn refers_from_imports(edges: Vec<code_analy_core::symbols::ImportEdge>) -> 
     edges
         .into_iter()
         .map(|edge| Refer {
+            alias: edge.alias,
+            status: String::new(),
             from_module: edge.from_module,
             to_module: edge.to_module,
             name: edge.name,

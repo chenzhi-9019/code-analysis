@@ -1,8 +1,7 @@
-﻿//! 集成测试：golden 回归、并行确定性、复杂工程的应检出清单。
+//! 集成测试：golden 回归、并行确定性、复杂工程的应检出清单。
 //!
 //! 这些测试打的是 CLI 进程边界（seam ①）与 golden 数据，不碰内部实现。
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -135,46 +134,37 @@ fn complex_fixture_hits_expected_smells() {
     let report: Value = serde_json::from_str(&stdout).expect("valid json");
     let findings = report["findings"].as_array().expect("findings 数组");
 
-    let got: BTreeSet<(String, String)> = findings
-        .iter()
-        .map(|item| {
-            (
-                item["rule_id"].as_str().unwrap_or("").to_string(),
-                item["loc"]["file"].as_str().unwrap_or("").to_string(),
-            )
-        })
-        .collect();
-
-    // 与 testdata/complex/README.md 的应检出清单对应的锚点（取实现的当前口径）。
+    // 对照夹具中的 10 个目标，额外规则单独约束。
     let expected = [
-        ("cyclic_dependency", "rust/src/alpha"),
-        ("long_function", "rust/src/alpha"),
-        ("long_function", "go/pipeline/pipeline"),
-        ("too_many_args", "rust/src/alpha"),
-        ("too_many_args", "python/pipeline"),
-        ("duplicate", "go/adjust/adjust"),
-        ("large_type", "rust/src/domain"),
-        ("unused_abstraction", "python/core"),
-        ("god_component", "rust/src/alpha"),
-        ("hub_like", "rust/src/beta"),
-        ("unstable_dependency", "rust/src/beta"),
+        (
+            "cyclic_dependency",
+            "rust/src/alpha.rs",
+            1,
+            "rust/src/beta.rs",
+        ),
+        ("long_function", "rust/src/alpha.rs", 79, ""),
+        ("long_function", "go/pipeline/pipeline.go", 33, ""),
+        ("too_many_args", "rust/src/alpha.rs", 27, ""),
+        ("too_many_args", "python/pipeline.py", 9, ""),
+        ("duplicate", "go/adjust/adjust.go", 6, "go/report/report.go"),
+        ("large_type", "rust/src/domain.rs", 53, ""),
+        ("unused_abstraction", "python/core.py", 89, ""),
+        ("comment_density", "python/legacy_report.py", 8, ""),
+        ("hub_like", "python/core.py", 1, ""),
+        ("god_component", "rust/src/alpha.rs", 1, ""),
+        ("high_complexity", "go/pipeline/pipeline.go", 33, ""),
     ];
-
-    for (rule, file) in expected {
+    for (rule, file, line, peer) in expected {
         assert!(
-            got.contains(&(rule.to_string(), file.to_string())),
-            "复杂工程缺少 {rule} @ {file}；实际命中：{got:?}"
+            findings.iter().any(|f| f["rule_id"] == rule
+                && f["loc"]["file"] == file
+                && f["loc"]["start"] == line
+                && f["evidence"]["detail"]
+                    .as_str()
+                    .is_some_and(|s| s.contains(peer))),
+            "missing {rule} @ {file}:{line} {peer}"
         );
     }
-
-    // 已知缺口（评审项 L8）：comment_density 依赖注释行数，当前 `token_bag` 丢弃注释、
-    // 判据退化成 tokens/loc，在 complex 上不触发。这里反向断言：一旦它开始出现，
-    // 说明判据被改过，这个测试会红，逼着更新 README 与 golden。
-    assert!(
-        !got.iter().any(|(rule, _)| rule == "comment_density"),
-        "comment_density 仍是已知缺口（见 validation.md L8）；若已实现，请更新本断言与 README"
-    );
-
     assert_eq!(
         report["summary"]["parse_errors"].as_u64(),
         Some(0),
@@ -267,7 +257,7 @@ fn sensitivity_out_of_range_is_rejected_with_exit_code_2() {
 fn duplicate_findings_are_clustered_per_function() {
     let (stdout, _code) = run(&fixture_dir("complex"), 2);
     let report: Value = serde_json::from_str(&stdout).expect("valid json");
-    assert_eq!(report["version"], 2, "schema 版本应为 2");
+    assert_eq!(report["version"], 3, "schema 版本应为 3");
 
     let mut anchors = std::collections::BTreeSet::new();
     for item in report["findings"].as_array().expect("findings") {

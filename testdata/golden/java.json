@@ -1,7 +1,8 @@
 {
-  "version": 2,
+  "version": 3,
   "counts_by_rule": {
     "duplicate": 1,
+    "high_complexity": 1,
     "large_type": 1,
     "long_function": 1,
     "too_many_args": 1
@@ -9,7 +10,7 @@
   "findings": [
     {
       "rule_id": "duplicate",
-      "file": "Report",
+      "file": "Report.java",
       "line": 2,
       "end": 8,
       "severity": "medium",
@@ -17,15 +18,23 @@
     },
     {
       "rule_id": "large_type",
-      "file": "Settlement",
+      "file": "Settlement.java",
       "line": 1,
       "end": 50,
       "severity": "medium",
       "confidence": "medium"
     },
     {
+      "rule_id": "high_complexity",
+      "file": "Settlement.java",
+      "line": 2,
+      "end": 49,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
       "rule_id": "long_function",
-      "file": "Settlement",
+      "file": "Settlement.java",
       "line": 2,
       "end": 49,
       "severity": "high",
@@ -33,7 +42,7 @@
     },
     {
       "rule_id": "too_many_args",
-      "file": "Signature",
+      "file": "Signature.java",
       "line": 2,
       "end": 5,
       "severity": "high",

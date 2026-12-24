@@ -57,31 +57,6 @@ hub 判定与环路判定都发生在单张图内。
 
 ## 断言口径
 
-- 上表只约束这 8 条坏味道与 2 条架构缺陷。若分析器同时报出 `unstable_dependency` 等本表之外的
-  `rule_id`，不影响本夹具的断言；但上述 10 个 `rule_id` 在本夹具内**各只应命中表中这一处**
-  （`long_function` / `too_many_args` 各 2 处，其余各 1 处）。
-- 不存在未被列出的同规则候选：除表中 1/2 两处外最长函数 44 行；除表中 3/4 两处外参数最多 3 个；
-  其余类型最多 14 字段且最多 3 个方法（`go/core/core.go` 的 `Order`、`python/core.py` 的 `Order`），
-  达不到 `large_type` 的 15 字段 + 10 方法；没有任何模块的顶层函数达到 20 个（最多 13 个，
-  `rust/src/domain.rs`）。
-- Python 的 import 以夹具根 `testdata/complex` 为包根，`from python.core import …` 对应
-  `python/core.py`；Go 的 import 路径 `complex/go/core` 对应 `go/core/` 目录。
+1.0.3 在默认灵敏度下检出上表 10 个目标。CLI 集成测试核对规则、完整文件名和起始行。依赖环与重复簇还要核对另一端。物理模块的架构告警以模块第 1 行为锚点。
 
-## 当前实现核对（2026-12-02）
-
-上表是**设计意图**；下表是 `code-analy` 首版的实际检出结果，两者不一致处以实际为准。
-
-| # | rule_id | 期望位置 | 实际 | 说明 |
-|---|---|---|---|---|
-| 1 | `long_function` | rust/src/alpha | ✅ 命中（另有 go/pipeline、python/pipeline 各一条） | 阈值 `max(P95, 40)` |
-| 2 | `long_function` | go/pipeline | ✅ 命中 | |
-| 3 | `too_many_args` | rust/src/alpha | ✅ 命中 | 阈值 `max(P95, 7)` |
-| 4 | `too_many_args` | python/pipeline | ✅ 命中 | |
-| 5 | `duplicate` | go/adjust ↔ go/report | ✅ 命中（落在 go/report:14） | 档位 `renamed`（函数名不同、归一化体相同） |
-| 6 | `comment_density` | python/legacy_report | ❌ 未命中 | 判据退化为 `tokens/loc`（注释不进 token 流），见 validation L8 |
-| 7 | `large_type` | rust/src/domain | ✅ 命中 | 固定 15 字段 / 10 方法 |
-| 8 | `unused_abstraction` | python/core | ✅ 命中（`_coerce_legacy_channel`） | 评审后改为「调用点 0 命中」判据 |
-| 9 | `cyclic_dependency` | rust/src/alpha ↔ beta | ✅ 命中（路径 `rust/src/alpha -> rust/src/beta -> rust/src/alpha`） | 依赖 basename 回退把 `use crate::beta` 接到文件 |
-| 10 | `hub_like` | python/core | ⚠️ 命中 `rust/src/beta` 而非 `python/core` | 阈值从 P95 改为 P90；模块粒度按目录，fan-in 统计口径不同 |
-
-另有 `unstable_dependency`（`rust/src/beta`）与 `god_component`（`rust/src/alpha`）被检出——不在本表设计意图内，属实现附加信号。
+其他告警由回归快照单独记录，包括 Python 流水线的长函数、两个高复杂度函数和 Rust 模块的规模提示。单线程与四线程结果须逐字节相同。

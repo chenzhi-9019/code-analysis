@@ -1,10 +1,6 @@
-//! Rust 的导入边与定义索引。
-//!
-//! 路径处理刻意保守：只认 `use` 的第一段作为目标模块，其余段当名字。
-//! Rust 2018 的 `crate::`/`super::`/`self::` 前缀被剥掉；re-export（`pub use`）按普通导入处理。
-
+//! Rust use 路径、嵌套分组和重命名。
 use code_analy_core::symbols::{Def, ImportEdge};
-use tree_sitter::{Node, Tree};
+use tree_sitter::Tree;
 
 /// 抽出本文件的导入边。
 pub fn imports(module_id: &str, src: &str, tree: &Tree) -> Vec<ImportEdge> {
@@ -17,9 +13,7 @@ pub fn imports(module_id: &str, src: &str, tree: &Tree) -> Vec<ImportEdge> {
             return;
         };
         let raw = argument.utf8_text(src.as_bytes()).unwrap_or("");
-        if let Some(edge) = parse_use(module_id, raw) {
-            edges.push(edge);
-        }
+        expand(module_id, raw, "", &mut edges);
     });
     edges.sort();
     edges.dedup();
@@ -61,38 +55,45 @@ pub fn defs(module_id: &str, src: &str, tree: &Tree) -> Vec<Def> {
     defs
 }
 
-fn parse_use(module_id: &str, raw: &str) -> Option<ImportEdge> {
-    let trimmed = raw
-        .trim()
-        .trim_start_matches("use ")
-        .trim_end_matches(';')
-        .trim();
-    let trimmed = trimmed
-        .trim_start_matches("crate::")
-        .trim_start_matches("self::")
-        .trim_start_matches("super::");
-    let parts: Vec<&str> = trimmed.split("::").filter(|p| !p.is_empty()).collect();
-    let first = *parts.first()?;
-    // `use foo;` 引入的是模块本身，名字退化为模块名。
-    let last = *parts.last()?;
-    Some(ImportEdge {
-        from_module: module_id.to_string(),
-        to_module: first.to_string(),
-        name: last.to_string(),
-    })
-}
-
-fn for_each_node<'t>(root: Node<'t>, f: &mut dyn FnMut(Node<'t>)) {
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
-        f(node);
-        for i in (0..node.child_count()).rev() {
-            if let Some(child) = node.child(i) {
-                stack.push(child);
+fn expand(module: &str, raw: &str, prefix: &str, edges: &mut Vec<ImportEdge>) {
+    let raw = raw.trim();
+    if let Some((parent, items)) = raw.split_once('{') {
+        let Some(items) = items.strip_suffix('}') else {
+            return;
+        };
+        let prefix = format!("{prefix}{}", parent.trim());
+        let (mut depth, mut start) = (0, 0);
+        for (i, c) in items.char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                ',' if depth == 0 => {
+                    expand(module, &items[start..i], &prefix, edges);
+                    start = i + 1;
+                }
+                _ => (),
             }
         }
+        expand(module, &items[start..], &prefix, edges);
+        return;
     }
+    if raw.is_empty() {
+        return;
+    }
+    let (symbol, alias) = raw
+        .split_once(" as ")
+        .map_or((raw, None), |(sym, a)| (sym, Some(a.trim().to_owned())));
+    let path = format!("{prefix}{symbol}").replace(' ', "");
+    let (target, name) = path.rsplit_once("::").unwrap_or((&path, "*"));
+    edges.push(ImportEdge {
+        from_module: module.into(),
+        to_module: target.replace("::", "/"),
+        name: name.into(),
+        alias,
+    });
 }
+
+use crate::extractor::walk as for_each_node;
 
 #[cfg(test)]
 mod tests {
@@ -126,19 +127,19 @@ mod inner {
     }
 
     #[test]
-    fn imports_keep_first_segment_as_target_module() {
+    fn imports_keep_nested_paths() {
         let tree = parse();
         let edges = imports("src/circle", SAMPLE, &tree);
         let geometry = edges
             .iter()
-            .find(|e| e.to_module == "geometry")
+            .find(|e| e.to_module == "crate/geometry")
             .expect("geometry import");
         assert_eq!(geometry.name, "Point2");
         assert_eq!(geometry.from_module, "src/circle");
 
         let collections = edges
             .iter()
-            .find(|e| e.to_module == "std")
+            .find(|e| e.to_module == "std/collections")
             .expect("std import");
         assert_eq!(collections.name, "HashMap");
     }
@@ -164,6 +165,8 @@ mod inner {
         let tree = parse();
         let mut facts = Facts {
             refers: vec![Refer {
+                alias: None,
+                status: String::new(),
                 from_module: "src/circle".to_string(),
                 to_module: "geometry".to_string(),
                 name: "Point2".to_string(),

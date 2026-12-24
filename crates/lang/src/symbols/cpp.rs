@@ -1,37 +1,9 @@
-//! C++ 的导入边与定义索引。
-//!
-//! 对照 `tree-sitter-cpp 0.23.4` 的 `node-types.json`：`preproc_include{path}` 与 C 同形；
-//! 定义侧多出 `class_specifier{name}`、`struct_specifier{name}`、`namespace_definition{name}`，
-//! 以及 `template_declaration` 里包着的 `function_definition`/`class_specifier`（遍历会落到内层）。
-//!
-//! 头文件名口径与 C 一致（末段 + 去扩展名）；`#include_next` 与宏拼出来的 include 跳过。
+//! C/C++ 的包含边保留目录、扩展名与包含方式，声明符单独建索引。
 
-use code_analy_core::symbols::{Def, ImportEdge};
+use code_analy_core::symbols::Def;
 use tree_sitter::{Node, Tree};
 
-/// 抽出本文件的导入边（每个 `#include` 一条）。
-pub fn imports(module_id: &str, src: &str, tree: &Tree) -> Vec<ImportEdge> {
-    let mut edges = Vec::new();
-    for_each_node(tree.root_node(), &mut |node| {
-        if node.kind() != "preproc_include" {
-            return;
-        }
-        let Some(path) = node.child_by_field_name("path") else {
-            return;
-        };
-        let Some(target) = include_target(text(path, src)) else {
-            return;
-        };
-        edges.push(ImportEdge {
-            from_module: module_id.to_string(),
-            name: target.clone(),
-            to_module: target,
-        });
-    });
-    edges.sort();
-    edges.dedup();
-    edges
-}
+pub use super::c::imports;
 
 /// 抽出本文件定义的名字（函数、函数原型、类/结构体、命名空间、typedef）。
 pub fn defs(module_id: &str, src: &str, tree: &Tree) -> Vec<Def> {
@@ -72,33 +44,6 @@ pub fn defs(module_id: &str, src: &str, tree: &Tree) -> Vec<Def> {
     defs.sort();
     defs.dedup();
     defs
-}
-
-/// `#include <vector>` / `#include "shape.h"` → `vector` / `shape`。
-fn include_target(raw: &str) -> Option<String> {
-    let trimmed = raw
-        .trim()
-        .trim_matches(|c| c == '"' || c == '<' || c == '>' || c == '\'')
-        .trim();
-    let last = trimmed.rsplit(&['/', '\\'][..]).next().unwrap_or("").trim();
-    let stem = strip_header_extension(last);
-    if stem.is_empty() {
-        None
-    } else {
-        Some(stem.to_string())
-    }
-}
-
-fn strip_header_extension(name: &str) -> &str {
-    const EXTENSIONS: &[&str] = &[
-        ".h", ".hh", ".hpp", ".hxx", ".inc", ".inl", ".ipp", ".tpp", ".txx",
-    ];
-    for extension in EXTENSIONS {
-        if let Some(stem) = name.strip_suffix(extension) {
-            return stem;
-        }
-    }
-    name
 }
 
 /// 沿声明符链下降，找到带 `parameters` 的 `function_declarator`。
@@ -170,17 +115,7 @@ fn text<'a>(node: Node<'_>, src: &'a str) -> &'a str {
     node.utf8_text(src.as_bytes()).unwrap_or("")
 }
 
-fn for_each_node<'t>(root: Node<'t>, f: &mut dyn FnMut(Node<'t>)) {
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
-        f(node);
-        for i in (0..node.child_count()).rev() {
-            if let Some(child) = node.child(i) {
-                stack.push(child);
-            }
-        }
-    }
-}
+use crate::extractor::walk as for_each_node;
 
 #[cfg(test)]
 mod tests {
@@ -225,7 +160,7 @@ int geo::area(const Shape& s) {
         let edges = imports("src/geo", SAMPLE, &tree);
         let targets: Vec<&str> = edges.iter().map(|e| e.to_module.as_str()).collect();
         assert!(targets.contains(&"memory"), "{targets:?}");
-        assert!(targets.contains(&"shape"), "{targets:?}");
+        assert!(targets.contains(&"shape.hpp"), "{targets:?}");
         assert!(edges.iter().all(|e| e.from_module == "src/geo"));
     }
 

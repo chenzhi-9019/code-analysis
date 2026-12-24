@@ -1,52 +1,69 @@
 {
-  "version": 2,
+  "version": 3,
   "counts_by_rule": {
+    "comment_density": 1,
     "cyclic_dependency": 1,
     "duplicate": 1,
     "god_component": 1,
+    "high_complexity": 2,
     "hub_like": 1,
     "large_type": 1,
     "long_function": 3,
     "too_many_args": 2,
-    "unstable_dependency": 1,
-    "unused_abstraction": 2
+    "unused_abstraction": 1
   },
   "findings": [
     {
       "rule_id": "duplicate",
-      "file": "go/adjust/adjust",
+      "file": "go/adjust/adjust.go",
       "line": 6,
       "end": 31,
       "severity": "medium",
       "confidence": "medium"
     },
     {
+      "rule_id": "high_complexity",
+      "file": "go/pipeline/pipeline.go",
+      "line": 33,
+      "end": 224,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
       "rule_id": "long_function",
-      "file": "go/pipeline/pipeline",
+      "file": "go/pipeline/pipeline.go",
       "line": 33,
       "end": 224,
       "severity": "high",
       "confidence": "medium"
     },
     {
-      "rule_id": "unused_abstraction",
-      "file": "go/pipeline/pipeline",
-      "line": 33,
-      "end": 224,
+      "rule_id": "hub_like",
+      "file": "python/core.py",
+      "line": 1,
+      "end": 1,
       "severity": "medium",
-      "confidence": "low"
+      "confidence": "medium"
     },
     {
       "rule_id": "unused_abstraction",
-      "file": "python/core",
+      "file": "python/core.py",
       "line": 89,
       "end": 97,
       "severity": "medium",
       "confidence": "low"
     },
     {
+      "rule_id": "comment_density",
+      "file": "python/legacy_report.py",
+      "line": 8,
+      "end": 35,
+      "severity": "low",
+      "confidence": "low"
+    },
+    {
       "rule_id": "long_function",
-      "file": "python/pipeline",
+      "file": "python/pipeline.py",
       "line": 9,
       "end": 52,
       "severity": "high",
@@ -54,7 +71,7 @@
     },
     {
       "rule_id": "too_many_args",
-      "file": "python/pipeline",
+      "file": "python/pipeline.py",
       "line": 9,
       "end": 52,
       "severity": "high",
@@ -62,7 +79,7 @@
     },
     {
       "rule_id": "cyclic_dependency",
-      "file": "rust/src/alpha",
+      "file": "rust/src/alpha.rs",
       "line": 1,
       "end": 1,
       "severity": "high",
@@ -70,7 +87,7 @@
     },
     {
       "rule_id": "god_component",
-      "file": "rust/src/alpha",
+      "file": "rust/src/alpha.rs",
       "line": 1,
       "end": 1,
       "severity": "medium",
@@ -78,39 +95,31 @@
     },
     {
       "rule_id": "too_many_args",
-      "file": "rust/src/alpha",
+      "file": "rust/src/alpha.rs",
       "line": 27,
       "end": 50,
       "severity": "high",
       "confidence": "high"
     },
     {
+      "rule_id": "high_complexity",
+      "file": "rust/src/alpha.rs",
+      "line": 79,
+      "end": 254,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
       "rule_id": "long_function",
-      "file": "rust/src/alpha",
+      "file": "rust/src/alpha.rs",
       "line": 79,
       "end": 254,
       "severity": "high",
       "confidence": "medium"
     },
     {
-      "rule_id": "hub_like",
-      "file": "rust/src/beta",
-      "line": 1,
-      "end": 1,
-      "severity": "medium",
-      "confidence": "medium"
-    },
-    {
-      "rule_id": "unstable_dependency",
-      "file": "rust/src/beta",
-      "line": 1,
-      "end": 1,
-      "severity": "medium",
-      "confidence": "medium"
-    },
-    {
       "rule_id": "large_type",
-      "file": "rust/src/domain",
+      "file": "rust/src/domain.rs",
       "line": 53,
       "end": 70,
       "severity": "medium",

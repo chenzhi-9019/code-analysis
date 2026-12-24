@@ -3,9 +3,9 @@ resolver = "2"
 members = ["crates/cli", "crates/core", "crates/lang"]
 
 [workspace.package]
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.90"
 
 [workspace.dependencies]
 code-analy-core = { path = "crates/core" }
@@ -13,7 +13,6 @@ code-analy-lang = { path = "crates/lang" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 rayon = "1"
 ignore = "0.4"

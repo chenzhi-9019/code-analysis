@@ -1,3 +1,5 @@
+mod context;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -28,7 +30,22 @@ struct Cli {
     #[arg(long)]
     dump_facts: bool,
 
-    /// 判定灵敏度：0.0 最松、1.0 最紧，0.5 等价于首版行为
+    /// 读取 compile_commands.json 的包含路径与 -x 语言选项
+    #[arg(long)]
+    compile_commands: Option<PathBuf>,
+    /// 用本地可信目录缓存单文件解析结果
+    #[arg(long)]
+    cache_dir: Option<PathBuf>,
+    /// 输出函数内控制流与定义使用关系（包含 --dump-facts）
+    #[arg(long)]
+    flow: bool,
+    /// 统计最近 N 个提交的变更与共同变更
+    #[arg(long, default_value_t = 0)]
+    git_history: usize,
+    /// 未扫描完整时返回 2（--fail-on high/medium 自动启用）
+    #[arg(long)]
+    fail_on_incomplete: bool,
+    /// 判定灵敏度：0.0 最松、1.0 最紧
     #[arg(
         long,
         value_name = "F",
@@ -98,22 +115,19 @@ fn main() -> ExitCode {
         eprintln!("error: {msg}");
         return ExitCode::from(2);
     }
-    run(
-        &cli.dir,
-        workers,
-        cli.fail_on,
-        cli.dump_facts,
-        cli.sensitivity,
-    )
+    match run(&cli, workers) {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::from(2)
+        }
+    }
 }
 
-fn run(
-    dir: &std::path::Path,
-    workers: usize,
-    fail_on: FailOn,
-    dump_facts: bool,
-    sensitivity: f64,
-) -> ExitCode {
+fn run(cli: &Cli, workers: usize) -> Result<ExitCode, String> {
+    let dir = &cli.dir;
+    let fail_on = cli.fail_on;
+    let sensitivity = cli.sensitivity;
     let started = Instant::now();
 
     let abi = code_analy_lang::parser::abi_selfcheck();
@@ -124,29 +138,68 @@ fn run(
         fail_on.as_str()
     );
 
-    let scan = match code_analy_core::scan::scan_dir(dir) {
-        Ok(scan) => scan,
-        Err(err) => {
-            eprintln!("error: {err}");
-            return ExitCode::from(2);
+    if !dir.is_dir() {
+        return Err(format!("unreadable directory: {}", dir.display()));
+    }
+    if let Some(cache) = &cli.cache_dir {
+        std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
+        if cache.canonicalize().map_err(|e| e.to_string())?
+            == dir.canonicalize().map_err(|e| e.to_string())?
+        {
+            return Err("--cache-dir must differ from --dir".into());
         }
+    }
+    let mut scan = code_analy_core::scan::scan_excluding(dir, cli.cache_dir.as_deref())
+        .map_err(|e| e.to_string())?;
+    let mut paths = cli
+        .compile_commands
+        .as_ref()
+        .map(|db| context::database(dir, db, &mut scan))
+        .transpose()?
+        .unwrap_or_default();
+    context::index_manifests(dir, &scan, &mut paths);
+    let history = (cli.git_history > 0)
+        .then(|| context::history(dir, &scan, cli.git_history))
+        .transpose()?;
+    let options = code_analy_lang::parser::ParseOptions {
+        cache: cli.cache_dir.as_deref(),
+        flow: cli.flow,
     };
-
-    let out = code_analy_lang::parser::extract_files(dir, &scan.files, workers);
+    let out = code_analy_lang::parser::extract_configured(dir, &scan.files, workers, &options);
+    if options.cache.is_some() {
+        eprintln!("cache hits: {}/{}", out.cache_hits, scan.files.len());
+    }
     let parse_stats = out.stats;
     let mut facts = out.facts;
 
-    let resolve_stats = code_analy_core::symbols::resolve(&mut facts, &out.imports, &out.defs);
+    let resolve_stats =
+        code_analy_core::symbols::resolve_with(&mut facts, &out.imports, &out.defs, &paths);
     let settings = code_analy_core::Settings::new(sensitivity, &facts);
 
     let mut findings = code_analy_core::rules::evaluate(&facts, &settings);
-    findings.extend(code_analy_core::clones::detect(&facts, &settings));
-    findings.extend(code_analy_core::graph::detect(&facts, &settings));
-
+    let (duplicates, coverage) = code_analy_core::clones::analyze(&facts, &settings);
+    let skipped_clone_pairs = coverage.skipped_pairs;
+    findings.extend(duplicates);
+    findings.extend(code_analy_core::graph::analyze(&mut facts, &settings));
+    let incomplete = scan.files.is_empty()
+        || parse_stats.read_errors + parse_stats.parse_errors + parse_stats.unsupported > 0
+        || skipped_clone_pairs > 0;
+    let mut reference_status = std::collections::BTreeMap::new();
+    for r in &facts.refers {
+        *reference_status.entry(r.status.clone()).or_default() += 1;
+    }
     let mut report = Report {
         version: SCHEMA_VERSION,
         summary: Summary {
-            files_by_language: scan.stats.languages.clone(),
+            incomplete,
+            skipped_clone_pairs,
+            affected_clone_funcs: coverage.affected_funcs,
+            reference_status,
+            history,
+            skipped_dirs: scan.stats.skipped_dirs,
+            failed_files: out.failed,
+            call_targets: facts.calls.iter().filter(|c| c.target.is_some()).count(),
+            files_by_language: scan.stats.languages,
             unknown_files: scan.stats.unknown_files,
             skipped_files: scan.stats.skipped_files,
             unsupported_files: parse_stats.unsupported,
@@ -181,17 +234,32 @@ fn run(
             thresholds: settings.thresholds(),
         },
         findings,
-        facts: dump_facts.then(|| facts.clone()),
+        facts: (cli.dump_facts || cli.flow).then_some(facts),
     };
     report.sort_findings();
 
-    println!("{}", report.to_json());
+    let mut writer = std::io::BufWriter::new(std::io::stdout().lock());
+    serde_json::to_writer(&mut writer, &report).map_err(|e| e.to_string())?;
+    writeln!(writer)
+        .and_then(|_| writer.flush())
+        .map_err(|e| e.to_string())?;
     eprintln!("{}", report.render_summary(started.elapsed().as_millis()));
 
-    match fail_on.threshold() {
+    if incomplete {
+        eprintln!(
+            "incomplete scan: {} failed files, {} skipped clone pairs, {} selected files",
+            report.summary.failed_files.len(),
+            skipped_clone_pairs,
+            scan.files.len()
+        );
+        if cli.fail_on_incomplete || fail_on != FailOn::None {
+            return Ok(ExitCode::from(2));
+        }
+    }
+    Ok(match fail_on.threshold() {
         Some(threshold) if report.has_at_least(threshold) => ExitCode::from(1),
         _ => ExitCode::SUCCESS,
-    }
+    })
 }
 
 #[cfg(test)]

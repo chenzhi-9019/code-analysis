@@ -5,7 +5,7 @@
 //! `impl_item{type,trait,body}`、`struct_item{name,body}`、`use_declaration{argument}`、
 //! `call_expression{function,arguments}`、`field_expression{value,field}`。
 
-use code_analy_core::facts::{Func, Refer, Type};
+use code_analy_core::facts::{Func, Type};
 use tree_sitter::{Node, Tree};
 
 use super::{normalize_leaf, FileFacts, LeafToken};
@@ -38,7 +38,10 @@ const NESTING_KINDS: &[&str] = &[
 /// 遍历带上下文：`in_trait_impl` 用于 `unused_abstraction` 的 trait 实现豁免，
 /// `in_test` 用于测试模块豁免（`#[cfg(test)]` 覆盖的 item 及其子树）。
 pub fn extract(module_id: &str, src: &str, tree: &Tree) -> FileFacts {
-    let mut facts = FileFacts::default();
+    let mut facts = FileFacts {
+        refers: super::refers_from_imports(crate::symbols::rust::imports(module_id, src, tree)),
+        ..Default::default()
+    };
     visit(tree.root_node(), Ctx::default(), module_id, src, &mut facts);
     facts
 }
@@ -60,11 +63,6 @@ fn visit(node: Node<'_>, ctx: Ctx, module_id: &str, src: &str, facts: &mut FileF
         }
         "struct_item" | "enum_item" | "union_item" | "trait_item" => {
             facts.tys.push(type_from(node, module_id, src))
-        }
-        "use_declaration" => {
-            if let Some(refer) = refer_from(node, module_id, src) {
-                facts.refers.push(refer);
-            }
         }
         _ => {}
     }
@@ -143,6 +141,7 @@ fn func_from(node: Node<'_>, module_id: &str, src: &str, ctx: Ctx) -> Func {
         in_test_module: ctx.in_test,
         self_field_access,
         other_field_access,
+        ..Default::default()
     }
 }
 
@@ -211,30 +210,6 @@ fn type_from(node: Node<'_>, module_id: &str, src: &str) -> Type {
         methods,
         fields,
     }
-}
-
-fn refer_from(node: Node<'_>, module_id: &str, src: &str) -> Option<Refer> {
-    let argument = node.child_by_field_name("argument")?;
-    let raw = text(argument, src);
-    let target = raw
-        .trim_start_matches("use ")
-        .trim_start_matches("crate::")
-        .trim_start_matches("self::")
-        .trim_start_matches("super::")
-        .split("::")
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    if target.is_empty() {
-        return None;
-    }
-    Some(Refer {
-        from_module: module_id.to_string(),
-        to_module: target,
-        name: raw.to_string(),
-        resolved: true,
-    })
 }
 
 fn collect_tokens<'t>(node: Node<'t>, out: &mut Vec<&'t str>) {
@@ -447,16 +422,16 @@ fn private() {}
     }
 
     #[test]
-    fn use_declaration_becomes_a_resolved_refer() {
+    fn use_declaration_needs_resolution() {
         let facts = parse_sample();
         let refer = facts
             .refers
             .iter()
-            .find(|r| r.name.contains("geometry"))
+            .find(|r| r.name == "Point2")
             .expect("refer");
         assert_eq!(refer.from_module, "demo");
-        assert_eq!(refer.to_module, "geometry");
-        assert!(refer.resolved);
+        assert_eq!(refer.to_module, "crate/geometry");
+        assert!(!refer.resolved);
     }
 
     fn parse_src(src: &str) -> FileFacts {

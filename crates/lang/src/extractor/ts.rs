@@ -280,8 +280,8 @@ function noop(): void {}
             .iter()
             .map(|r| (r.to_module.as_str(), r.name.as_str()))
             .collect();
-        assert!(pairs.contains(&("fs", "read")), "{pairs:?}");
-        assert!(pairs.contains(&("path", "path")), "{pairs:?}");
+        assert!(pairs.contains(&("fs", "readFile")), "{pairs:?}");
+        assert!(pairs.contains(&("./utils/path", "*")), "{pairs:?}");
         assert!(facts.refers.iter().all(|r| r.from_module == "demo"));
 
         // 接口的 `move` 只有签名（没有 body），取最后一个是类里的实现。

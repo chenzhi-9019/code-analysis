@@ -5,12 +5,16 @@ import re
 import subprocess
 from pathlib import Path
 
-root = Path(r"C:\Users\chenz\Documents\workspace\rust\code-analy")
-exe = root / "target" / "debug" / "code-analy.exe"
+from compare_sensitivity import find_exe, repo_root
+
+root = repo_root()
+exe = find_exe(root)
+if exe is None:
+    raise SystemExit("请先运行 cargo build")
 
 out = subprocess.run(
     [str(exe), "--dir", "crates", "--worker-num", "8", "--sensitivity", "0.5"],
-    cwd=root, capture_output=True, text=True, encoding="utf-8", check=False,
+    cwd=root, capture_output=True, text=True, encoding="utf-8", check=True,
 )
 report = json.loads(out.stdout)
 findings = report["findings"]
@@ -28,7 +32,7 @@ macro_zone = 0
 name_hits = {}
 for f in ua:
     rel = f["loc"]["file"].replace("/", os.sep)
-    path = root / "crates" / (rel + ".rs")
+    path = root / "crates" / rel
     if not path.exists():
         continue
     lines = io.open(path, encoding="utf-8").read().splitlines()
@@ -41,13 +45,10 @@ for f in ua:
     if m:
         name_hits.setdefault(m.group(1), []).append(f["loc"]["file"])
 
-for name, where in name_hits.items():
-    grep = subprocess.run(
-        ["findstr", "/S", "/C:" + name, "crates\\*.rs"],
-        cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
-    )
-    uses = len([l for l in grep.stdout.splitlines() if l.strip()])
-    if uses > 1:
+sources = [p.read_text(encoding="utf-8") for p in (root / "crates").rglob("*.rs")]
+for name in name_hits:
+    pattern = re.compile(r"\b" + re.escape(name) + r"\b")
+    if sum(len(pattern.findall(src)) for src in sources) > 1:
         macro_zone += 1
 
 print("unused_abstraction:", len(ua), "in cfg(test) zone:", test_zone, "referenced elsewhere (>1 occurrence):", macro_zone)

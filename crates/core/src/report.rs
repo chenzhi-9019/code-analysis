@@ -8,7 +8,7 @@ use crate::metrics::Distribution;
 use crate::settings::RuleThreshold;
 
 /// 报告 schema 版本，schema 变更时递增。
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
@@ -64,6 +64,22 @@ impl Finding {
 /// 汇总统计。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
+    #[serde(default)]
+    pub incomplete: bool,
+    #[serde(default)]
+    pub skipped_dirs: usize,
+    #[serde(default)]
+    pub failed_files: BTreeMap<String, String>,
+    #[serde(default)]
+    pub skipped_clone_pairs: usize,
+    #[serde(default)]
+    pub affected_clone_funcs: usize,
+    #[serde(default)]
+    pub reference_status: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub call_targets: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<History>,
     pub files_by_language: BTreeMap<String, usize>,
     pub unknown_files: usize,
     pub skipped_files: usize,
@@ -83,6 +99,13 @@ pub struct Summary {
     pub thresholds: Vec<RuleThreshold>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct History {
+    pub commits: usize,
+    pub large_commits: usize,
+    pub changes: BTreeMap<String, usize>,
+    pub cochanges: Vec<(String, String, usize)>,
+}
 /// 顶层报告。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Report {

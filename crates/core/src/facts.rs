@@ -1,4 +1,4 @@
-﻿//! 结构事实（IR）：语言无关的函数、类型、模块与引用。
+//! 结构事实（IR）：语言无关的函数、类型、模块与引用。
 //!
 //! 任何语言差异都不得泄漏到这里；`code-analy-lang` 只负责把 AST 翻译成本模块的类型。
 
@@ -51,6 +51,16 @@ impl Lang {
 /// 一个函数（或方法）的结构事实。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Func {
+    #[serde(default)]
+    pub comment_lines: u32,
+    #[serde(default)]
+    pub blank_lines: u32,
+    #[serde(default)]
+    pub code_lines: u32,
+    #[serde(default)]
+    pub parameters: Vec<String>,
+    #[serde(default)]
+    pub qualified: String,
     pub file: String,
     pub name: String,
     pub start: usize,
@@ -63,7 +73,7 @@ pub struct Func {
     /// 是否定义在 trait impl 里（当前只有 Rust extractor 填值）。
     #[serde(default)]
     pub in_trait_impl: bool,
-    /// 是否对外可见（当前只有 Rust extractor 填值）。
+    /// 可从语法判断的公开接口。
     #[serde(default)]
     pub is_public: bool,
     /// 是否属于测试代码（测试模块/测试文件；各语言按自己的惯例判定）。
@@ -94,7 +104,7 @@ pub struct Type {
     pub fields: u32,
 }
 
-/// 一个模块（语言原生模块系统里的组件）。
+/// 一个物理文件对应一个模块，id 为带扩展名的相对路径。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Module {
     pub id: String,
@@ -119,6 +129,10 @@ impl Module {
 /// 一条引用：从某模块指向某模块的某个名字。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Refer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alias: Option<String>,
+    #[serde(default)]
+    pub status: String,
     pub from_module: String,
     pub to_module: String,
     pub name: String,
@@ -128,6 +142,8 @@ pub struct Refer {
 /// 一次扫描得到的全部结构事实。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Facts {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flows: Vec<Flow>,
     pub funcs: Vec<Func>,
     pub tys: Vec<Type>,
     pub modules: Vec<Module>,
@@ -137,14 +153,42 @@ pub struct Facts {
 
 /// 一个调用点：某文件里出现了对 `name` 的调用。
 ///
-/// 这是「名字有没有被用到」的唯一可用信号——没有类型系统的前提下，
-/// 只能回答「这个名字在本仓库里是否被调用过」，回答不了「调用的是哪个定义」。
+/// 目标是语法与依赖证据支持的唯一候选。歧义或动态分派时可能为空。
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Call {
+    #[serde(default)]
+    pub column: usize,
+    #[serde(default)]
+    pub caller: String,
+    #[serde(default)]
+    pub line: usize,
+    #[serde(default)]
+    pub receiver: String,
+    #[serde(default)]
+    pub argc: Option<usize>,
+    #[serde(default)]
+    pub target: Option<String>,
     pub file: String,
     pub name: String,
 }
 
+/// 函数内控制流。successors 使用本函数内的节点下标。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Flow {
+    pub function: String,
+    pub entry: Option<usize>,
+    pub blocks: Vec<Block>,
+}
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Block {
+    pub line: usize,
+    pub kind: String,
+    pub successors: Vec<usize>,
+    pub defines: Vec<String>,
+    pub uses: Vec<String>,
+    /// 每个读取点可能到达的局部定义。值为块下标。
+    pub reaching: std::collections::BTreeMap<String, Vec<usize>>,
+}
 impl Facts {
     /// 固定排序键：funcs 按 (file,start)，tys 按 (file,start)，modules 按 id，refers 按 (from,to,name)。
     /// 并行解析后必须调用，保证输出与线程数无关。

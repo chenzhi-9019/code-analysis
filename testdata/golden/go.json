@@ -1,67 +1,43 @@
 {
-  "version": 2,
+  "version": 3,
   "counts_by_rule": {
     "duplicate": 1,
+    "high_complexity": 1,
     "long_function": 1,
-    "too_many_args": 1,
-    "unused_abstraction": 4
+    "too_many_args": 1
   },
   "findings": [
     {
       "rule_id": "duplicate",
-      "file": "report",
+      "file": "report.go",
       "line": 3,
       "end": 12,
       "severity": "medium",
       "confidence": "medium"
     },
     {
-      "rule_id": "unused_abstraction",
-      "file": "report",
+      "rule_id": "high_complexity",
+      "file": "settle.go",
       "line": 3,
-      "end": 12,
+      "end": 50,
       "severity": "medium",
-      "confidence": "low"
-    },
-    {
-      "rule_id": "unused_abstraction",
-      "file": "report",
-      "line": 14,
-      "end": 23,
-      "severity": "medium",
-      "confidence": "low"
+      "confidence": "medium"
     },
     {
       "rule_id": "long_function",
-      "file": "settle",
+      "file": "settle.go",
       "line": 3,
       "end": 50,
       "severity": "high",
       "confidence": "medium"
     },
     {
-      "rule_id": "unused_abstraction",
-      "file": "settle",
-      "line": 3,
-      "end": 50,
-      "severity": "medium",
-      "confidence": "low"
-    },
-    {
       "rule_id": "too_many_args",
-      "file": "signature",
+      "file": "signature.go",
       "line": 3,
       "end": 6,
       "severity": "high",
       "confidence": "high"
-    },
-    {
-      "rule_id": "unused_abstraction",
-      "file": "signature",
-      "line": 3,
-      "end": 6,
-      "severity": "medium",
-      "confidence": "low"
     }
   ]
 }

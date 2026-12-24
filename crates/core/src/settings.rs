@@ -98,9 +98,15 @@ const SPECS: &[Spec] = &[
         metric: Metric::Methods,
     },
     Spec {
+        key: "high_complexity",
+        pct: None,
+        floor: Seg::new(10.0, 15.0, 25.0),
+        metric: Metric::FloorOnly,
+    },
+    Spec {
         key: "comment_density",
         pct: None,
-        floor: Seg::new(0.60, 0.50, 0.35),
+        floor: Seg::new(0.40, 0.50, 0.65),
         metric: Metric::FloorOnly,
     },
     Spec {
@@ -326,14 +332,14 @@ mod tests {
         let s = Settings::new(0.5, &Facts::default());
         assert!((s.effective("too_many_args") - 7.0).abs() < 1e-9);
         assert!((s.effective("architecture") - 90.0).abs() < 1e-9);
-        assert_eq!(s.thresholds().len(), 10);
+        assert_eq!(s.thresholds().len(), 11);
     }
 
     #[test]
     fn thresholds_snapshot_is_sorted_and_complete() {
         let s = Settings::new(0.7, &facts());
         let list = s.thresholds();
-        assert_eq!(list.len(), 10);
+        assert_eq!(list.len(), 11);
         let mut ids: Vec<&str> = list.iter().map(|t| t.rule_id.as_str()).collect();
         let sorted = {
             let mut copy = ids.clone();

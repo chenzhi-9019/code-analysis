@@ -280,8 +280,8 @@ int no_args(void) {
     fn include_directives_become_refers_and_if_counts_as_a_branch() {
         let facts = parse_sample();
         let targets: Vec<&str> = facts.refers.iter().map(|r| r.to_module.as_str()).collect();
-        assert!(targets.contains(&"stdio"), "{targets:?}");
-        assert!(targets.contains(&"util"), "{targets:?}");
+        assert!(targets.contains(&"stdio.h"), "{targets:?}");
+        assert!(targets.contains(&"util.h"), "{targets:?}");
         assert!(facts.refers.iter().all(|r| r.from_module == "demo"));
 
         let moved = facts.funcs.iter().find(|f| f.name == "move").expect("move");

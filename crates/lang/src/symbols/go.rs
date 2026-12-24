@@ -1,12 +1,4 @@
-//! Go 的导入边与定义索引。
-//!
-//! 对照 `tree-sitter-go 0.25.0` 的 `node-types.json`：`import_spec{name,path}`，分组导入
-//! `import ( ... )` 只是套了层 `import_spec_list`，遍历照样命中每个 `import_spec`。
-//!
-//! 路径口径刻意保守：`import "example.com/x/y"` 的目标模块取**末段** `y`（Go 的包标识就是路径末段，
-//! 而 `Def.module` 是文件级模块 id，`core::symbols::resolve` 用 basename 把两边接起来）；
-//! 引号（双引号/反引号）与别名分别处理，解析不出来就跳过，不猜。
-
+//! 保留完整的 Go 包路径与绑定名。
 use code_analy_core::symbols::{Def, ImportEdge};
 use tree_sitter::{Node, Tree};
 
@@ -61,13 +53,14 @@ fn parse_import(module_id: &str, alias: Option<&str>, raw: &str) -> Option<Impor
     if last.is_empty() {
         return None;
     }
-    let name = match alias.map(str::trim) {
-        Some(alias) if !alias.is_empty() => alias.to_string(),
-        _ => last.to_string(),
-    };
+    let name = last.to_owned();
     Some(ImportEdge {
+        alias: alias
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
         from_module: module_id.to_string(),
-        to_module: last.to_string(),
+        to_module: path.to_string(),
         name,
     })
 }
@@ -87,17 +80,7 @@ fn text<'a>(node: Node<'_>, src: &'a str) -> &'a str {
     node.utf8_text(src.as_bytes()).unwrap_or("")
 }
 
-fn for_each_node<'t>(root: Node<'t>, f: &mut dyn FnMut(Node<'t>)) {
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
-        f(node);
-        for i in (0..node.child_count()).rev() {
-            if let Some(child) = node.child(i) {
-                stack.push(child);
-            }
-        }
-    }
-}
+use crate::extractor::walk as for_each_node;
 
 #[cfg(test)]
 mod tests {
@@ -144,7 +127,8 @@ type Point struct {
             .iter()
             .find(|e| e.to_module == "strings")
             .expect("strings");
-        assert_eq!(strings.name, "strings2");
+        assert_eq!(strings.name, "strings");
+        assert_eq!(strings.alias.as_deref(), Some("strings2"));
     }
 
     #[test]

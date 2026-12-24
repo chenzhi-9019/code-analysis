@@ -2,13 +2,11 @@
 """比较三档 `--sensitivity` 在人工标注集上的命中表现。
 
 数据来源：
-  * 标注集 `testdata/labels/expected.json`（TP / FP 各带 rule_id + file + line 锚点）。
+  * 标注集 `testdata/labels/expected.json`（TP / FP 各带 rule_id + file + symbol 锚点）。
   * 每次跑 `target/debug/code-analy --dir crates --worker-num 8 --sensitivity <s>`，
-    解析其 stdout 的 JSON（version=2）。
+    解析其 stdout 的 JSON（version=3）。
 
-判定口径（TP 与 FP 相同）：
-  rule_id 相同、file 相同、且该文件下存在任一条 finding 的 loc.start 与锚点 line
-  相差不超过 2 行，即算命中（TP）/ 重现（FP）。
+优先匹配限定符号。仅对没有符号信息的历史标签使用行号 ±2。
 
 退出码：0 正常；找不到可执行文件或标注集/扫描失败时为 1。
 """
@@ -16,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -49,7 +48,7 @@ def pad(text: str, width: int) -> str:
 
 def find_exe(root: Path) -> Path | None:
     for name in EXE_NAMES:
-        candidate = root / "target" / "debug" / name
+        candidate = root / os.environ.get("CARGO_TARGET_DIR", "target") / "debug" / name
         if candidate.is_file():
             return candidate
     return None
@@ -69,6 +68,7 @@ def run_scan(exe: Path, root: Path, sensitivity: str) -> list[dict]:
         str(exe),
         "--dir",
         SCAN_DIR,
+        "--dump-facts",
         "--worker-num",
         WORKER_NUM,
         "--sensitivity",
@@ -93,21 +93,33 @@ def run_scan(exe: Path, root: Path, sensitivity: str) -> list[dict]:
     findings = report.get("findings")
     if not isinstance(findings, list):
         raise RuntimeError("JSON 缺少 findings 数组")
+    symbols = {}
+    for func in report["facts"]["funcs"]:
+        key = (func["file"], func["start"])
+        symbols.setdefault(key, set()).add(func["qualified"])
+    for finding in findings:
+        loc = finding["loc"]
+        finding["symbols"] = symbols.get((loc["file"], loc["start"]), set())
     return findings
 
 
 def is_hit(anchor: dict, findings: list[dict]) -> bool:
-    """rule_id 相同、file 相同、且任一 finding 的 start 落在 line±2。"""
+    """同规则同文件下优先匹配限定名，避免行号漂移。"""
     rule_id = anchor.get("rule_id")
     file = anchor.get("file")
     line = anchor.get("line")
-    if not isinstance(line, int):
+    symbol = anchor.get("symbol")
+    if not symbol and not isinstance(line, int):
         return False
     for finding in findings:
         if finding.get("rule_id") != rule_id:
             continue
         loc = finding.get("loc") or {}
         if loc.get("file") != file:
+            continue
+        if symbol:
+            if symbol in finding.get("symbols", ()):
+                return True
             continue
         start = loc.get("start")
         if isinstance(start, int) and abs(start - line) <= LINE_TOLERANCE:

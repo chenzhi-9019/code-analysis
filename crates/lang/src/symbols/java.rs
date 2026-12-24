@@ -70,6 +70,7 @@ fn parse_import(module_id: &str, raw: &str) -> Option<ImportEdge> {
         return None;
     }
     Some(ImportEdge {
+        alias: None,
         from_module: module_id.to_string(),
         to_module: module.to_string(),
         name: name.to_string(),
@@ -91,17 +92,7 @@ fn text<'a>(node: Node<'_>, src: &'a str) -> &'a str {
     node.utf8_text(src.as_bytes()).unwrap_or("")
 }
 
-fn for_each_node<'t>(root: Node<'t>, f: &mut dyn FnMut(Node<'t>)) {
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
-        f(node);
-        for i in (0..node.child_count()).rev() {
-            if let Some(child) = node.child(i) {
-                stack.push(child);
-            }
-        }
-    }
-}
+use crate::extractor::walk as for_each_node;
 
 #[cfg(test)]
 mod tests {

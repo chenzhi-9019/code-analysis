@@ -40,12 +40,10 @@ pub fn abi_version(lang: Lang) -> Option<usize> {
     grammar(lang).map(|l| l.abi_version())
 }
 
-/// 由文件路径推出模块 id：相对扫描根、去掉扩展名、用 `/` 分隔。
+/// 由文件路径推出模块 id：相对扫描根、保留扩展名、用 `/` 分隔。
 pub fn module_id_of(root: &Path, path: &Path) -> String {
     let rel = path.strip_prefix(root).unwrap_or(path);
-    let without_ext = rel.with_extension("");
-    without_ext
-        .components()
+    rel.components()
         .map(|c| c.as_os_str().to_string_lossy().to_string())
         .collect::<Vec<_>>()
         .join("/")
@@ -56,6 +54,8 @@ pub fn module_id_of(root: &Path, path: &Path) -> String {
 pub struct ExtractOutput {
     pub facts: Facts,
     pub stats: ParseStats,
+    pub failed: std::collections::BTreeMap<String, String>,
+    pub cache_hits: usize,
     pub imports: Vec<ImportEdge>,
     pub defs: Vec<Def>,
 }
@@ -64,6 +64,19 @@ pub struct ExtractOutput {
 ///
 /// 单个文件的失败只记入统计，不中断整体扫描。
 pub fn extract_files(root: &Path, files: &[FileEntry], workers: usize) -> ExtractOutput {
+    extract_configured(root, files, workers, &ParseOptions::default())
+}
+#[derive(Default)]
+pub struct ParseOptions<'a> {
+    pub cache: Option<&'a Path>,
+    pub flow: bool,
+}
+pub fn extract_configured(
+    root: &Path,
+    files: &[FileEntry],
+    workers: usize,
+    options: &ParseOptions<'_>,
+) -> ExtractOutput {
     // 线程池建不起来（极端资源受限）时退化为串行，不 panic（评审建议 A7）。
     let per_file: Vec<Outcome> = match rayon::ThreadPoolBuilder::new()
         .num_threads(workers.max(1))
@@ -73,14 +86,37 @@ pub fn extract_files(root: &Path, files: &[FileEntry], workers: usize) -> Extrac
             use rayon::prelude::*;
             files
                 .par_iter()
-                .map(|entry| extract_one(root, entry))
+                .map_init(tree_sitter::Parser::new, |parser, entry| {
+                    extract_one(root, entry, options, parser)
+                })
                 .collect()
         }),
-        Err(_) => files.iter().map(|entry| extract_one(root, entry)).collect(),
+        Err(_) => {
+            let mut parser = tree_sitter::Parser::new();
+            files
+                .iter()
+                .map(|entry| extract_one(root, entry, options, &mut parser))
+                .collect()
+        }
     };
 
     let mut out = ExtractOutput::default();
-    for outcome in per_file {
+    for (file, outcome) in files.iter().zip(per_file) {
+        let id = module_id_of(root, &file.path);
+        out.facts.modules.push(code_analy_core::facts::Module {
+            id: id.clone(),
+            parent: id.rsplit_once('/').map(|v| v.0.to_string()),
+            ..Default::default()
+        });
+        let problem = match &outcome {
+            Outcome::ReadError => Some("read_error"),
+            Outcome::ParseError(_) => Some("parse_error"),
+            Outcome::Unsupported => Some("unsupported"),
+            _ => None,
+        };
+        if let Some(reason) = problem {
+            out.failed.insert(id, reason.into());
+        }
         match outcome {
             Outcome::Ok(per_file) => merge(&mut out, per_file),
             Outcome::ParseError(per_file) => {
@@ -105,6 +141,8 @@ fn merge(out: &mut ExtractOutput, per_file: PerFile) {
     out.facts.funcs.extend(per_file.facts.funcs);
     out.facts.tys.extend(per_file.facts.tys);
     out.facts.refers.extend(per_file.facts.refers);
+    out.cache_hits += usize::from(per_file.cached);
+    out.facts.flows.extend(per_file.flows);
     out.facts.calls.extend(per_file.calls);
     out.imports.extend(per_file.imports);
     out.defs.extend(per_file.defs);
@@ -119,13 +157,9 @@ fn call_kinds(lang: Lang) -> &'static [&'static str] {
     }
 }
 
-/// 从函数事实推导模块事实：模块 id = 文件级模块 id，父模块 = 上级目录。
-///
-/// 只做「目录层级」这一层——Rust 的 `mod`/Go 的 package 边界需要名称解析，
-/// 由后续阶段补；这里保证 `Facts.modules` 不再恒为空。
+/// 无函数的头文件与纯类型文件也保留独立节点。
 fn derive_modules(facts: &mut Facts) {
     use std::collections::BTreeMap;
-
     let mut loc: BTreeMap<&str, u32> = BTreeMap::new();
     for func in &facts.funcs {
         if func.file.is_empty() {
@@ -134,21 +168,16 @@ fn derive_modules(facts: &mut Facts) {
         *loc.entry(func.file.as_str()).or_insert(0) += func.loc();
     }
 
-    facts.modules = loc
-        .into_iter()
-        .map(|(id, loc)| code_analy_core::facts::Module {
-            id: id.to_string(),
-            parent: id.rsplit_once('/').map(|(parent, _)| parent.to_string()),
-            loc,
-            fan_in: 0,
-            fan_out: 0,
-        })
-        .collect();
+    for m in &mut facts.modules {
+        m.loc = loc.get(m.id.as_str()).copied().unwrap_or_default();
+    }
 }
 
-/// 单个文件的产出。
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct PerFile {
+    #[serde(skip)]
+    cached: bool,
+    flows: Vec<code_analy_core::facts::Flow>,
     facts: FileFacts,
     imports: Vec<ImportEdge>,
     defs: Vec<Def>,
@@ -162,7 +191,12 @@ enum Outcome {
     ReadError,
 }
 
-fn extract_one(root: &Path, entry: &FileEntry) -> Outcome {
+fn extract_one(
+    root: &Path,
+    entry: &FileEntry,
+    options: &ParseOptions,
+    parser: &mut tree_sitter::Parser,
+) -> Outcome {
     let lang = entry.lang;
     let Some(grammar) = grammar(lang) else {
         return Outcome::Unsupported;
@@ -171,7 +205,35 @@ fn extract_one(root: &Path, entry: &FileEntry) -> Outcome {
         return Outcome::ReadError;
     };
 
-    let mut parser = tree_sitter::Parser::new();
+    let module_id = module_id_of(root, &entry.path);
+    let cache_key = options.cache.map(|dir| {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut h = DefaultHasher::new();
+        (
+            env!("CARGO_PKG_VERSION"),
+            &module_id,
+            options.flow,
+            lang.as_str(),
+            &src,
+        )
+            .hash(&mut h);
+        dir.join(format!("v1-{:016x}.json", h.finish()))
+    });
+    if let Some(ref path) = cache_key {
+        if let Some(mut hit) = std::fs::read(path)
+            .ok()
+            .and_then(|v| serde_json::from_slice::<PerFile>(&v).ok())
+        {
+            hit.cached = true;
+            return Outcome::Ok(hit);
+        }
+    }
+    let grammar = if lang == Lang::Ts && module_id.to_ascii_lowercase().ends_with(".tsx") {
+        tree_sitter_typescript::LANGUAGE_TSX.into()
+    } else {
+        grammar
+    };
+    parser.reset();
     if parser.set_language(&grammar).is_err() {
         // ABI 不兼容：视为该文件解析失败，由启动自检负责把原因讲清楚。
         return Outcome::ParseError(PerFile::default());
@@ -180,51 +242,55 @@ fn extract_one(root: &Path, entry: &FileEntry) -> Outcome {
         return Outcome::ParseError(PerFile::default());
     };
 
-    let module_id = module_id_of(root, &entry.path);
-    let (facts, imports, defs) = match lang {
+    let (mut facts, defs) = match lang {
         Lang::Rust => (
             extractor::rust::extract(&module_id, &src, &tree),
-            symbols::rust::imports(&module_id, &src, &tree),
             symbols::rust::defs(&module_id, &src, &tree),
         ),
         Lang::Go => (
             extractor::go::extract(&module_id, &src, &tree),
-            symbols::go::imports(&module_id, &src, &tree),
             symbols::go::defs(&module_id, &src, &tree),
         ),
         Lang::Python => (
             extractor::python::extract(&module_id, &src, &tree),
-            symbols::python::imports(&module_id, &src, &tree),
             symbols::python::defs(&module_id, &src, &tree),
         ),
         Lang::Java => (
             extractor::java::extract(&module_id, &src, &tree),
-            symbols::java::imports(&module_id, &src, &tree),
             symbols::java::defs(&module_id, &src, &tree),
         ),
         Lang::Js => (
             extractor::js::extract(&module_id, &src, &tree),
-            symbols::js::imports(&module_id, &src, &tree),
             symbols::js::defs(&module_id, &src, &tree),
         ),
         Lang::Ts => (
             extractor::ts::extract(&module_id, &src, &tree),
-            symbols::ts::imports(&module_id, &src, &tree),
             symbols::ts::defs(&module_id, &src, &tree),
         ),
         Lang::C => (
             extractor::c::extract(&module_id, &src, &tree),
-            symbols::c::imports(&module_id, &src, &tree),
             symbols::c::defs(&module_id, &src, &tree),
         ),
         Lang::Cpp => (
             extractor::cpp::extract(&module_id, &src, &tree),
-            symbols::cpp::imports(&module_id, &src, &tree),
             symbols::cpp::defs(&module_id, &src, &tree),
         ),
     };
 
+    let imports = facts
+        .refers
+        .iter()
+        .map(|r| ImportEdge {
+            from_module: r.from_module.clone(),
+            to_module: r.to_module.clone(),
+            name: r.name.clone(),
+            alias: r.alias.clone(),
+        })
+        .collect();
+    let flows = crate::flow::enrich(tree.root_node(), &src, &mut facts.funcs, options.flow);
     let per_file = PerFile {
+        flows,
+        cached: false,
         facts,
         imports,
         defs,
@@ -249,6 +315,14 @@ fn extract_one(root: &Path, entry: &FileEntry) -> Outcome {
     if tree.root_node().has_error() {
         Outcome::ParseError(per_file)
     } else {
+        if let Some(file) = cache_key {
+            if let Ok(data) = serde_json::to_vec(&per_file) {
+                let tmp = file.with_extension(format!("{}.part", std::process::id()));
+                if std::fs::write(&tmp, data).is_ok() && std::fs::rename(&tmp, &file).is_err() {
+                    let _ = std::fs::remove_file(&tmp);
+                }
+            }
+        }
         Outcome::Ok(per_file)
     }
 }
@@ -300,9 +374,12 @@ mod tests {
     }
 
     #[test]
-    fn module_id_is_relative_and_extensionless() {
+    fn module_id_is_relative_and_distinguishes_extensions() {
         let root = Path::new("/proj");
-        assert_eq!(module_id_of(root, Path::new("/proj/src/lib.rs")), "src/lib");
+        assert_eq!(
+            module_id_of(root, Path::new("/proj/src/lib.rs")),
+            "src/lib.rs"
+        );
     }
 
     #[test]

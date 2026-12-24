@@ -27,13 +27,18 @@ pub const GOD_COMPONENT: &str = "god_component";
 
 /// 依赖图与架构缺陷的检出入口。
 ///
-/// 只读 `facts`；节点少于 2 个时返回空 `Vec`，不 panic。
+/// 只读入口，也检查单节点自环。
 pub fn detect(facts: &Facts, settings: &crate::settings::Settings) -> Vec<Finding> {
     let graph = DepGraph::build(facts, settings);
-    if graph.modules.len() < 2 {
-        return Vec::new();
-    }
-
+    evaluate_graph(&graph)
+}
+pub fn analyze(facts: &mut Facts, settings: &crate::settings::Settings) -> Vec<Finding> {
+    let graph = DepGraph::build(facts, settings);
+    let result = evaluate_graph(&graph);
+    facts.modules = graph.modules;
+    result
+}
+fn evaluate_graph(graph: &DepGraph) -> Vec<Finding> {
     let mut findings = Vec::new();
     findings.extend(graph.cyclic_findings());
     findings.extend(graph.unstable_findings());
@@ -136,7 +141,7 @@ impl DepGraph {
             .map(|id| Module {
                 id: id.clone(),
                 // 父模块与架构缺陷判定无关。
-                parent: None,
+                parent: id.rsplit_once('/').map(|(p, _)| p.to_string()),
                 loc: loc.get(id.as_str()).copied().unwrap_or(0),
                 fan_in: fan_in.get(id.as_str()).copied().unwrap_or(0),
                 fan_out: fan_out.get(id.as_str()).copied().unwrap_or(0),
@@ -494,6 +499,8 @@ mod tests {
 
     fn refer(from: &str, to: &str) -> Refer {
         Refer {
+            alias: None,
+            status: String::new(),
             from_module: from.to_string(),
             to_module: to.to_string(),
             name: format!("{from}::{to}"),
@@ -784,9 +791,9 @@ mod tests {
     }
 
     #[test]
-    fn fewer_than_two_nodes_returns_empty_even_with_a_self_loop() {
+    fn single_declared_self_loop_is_detected() {
         let facts = mk_facts(vec![module("a")], vec![refer("a", "a")]);
-        assert!(detect(&facts, &Settings::new(0.5, &facts)).is_empty());
+        assert_eq!(detect(&facts, &Settings::new(0.5, &facts)).len(), 1);
     }
 
     #[test]

@@ -1,22 +1,31 @@
 {
-  "version": 2,
+  "version": 3,
   "counts_by_rule": {
     "duplicate": 1,
+    "high_complexity": 1,
     "long_function": 1,
     "too_many_args": 1
   },
   "findings": [
     {
       "rule_id": "duplicate",
-      "file": "report",
+      "file": "report.cpp",
       "line": 1,
       "end": 10,
       "severity": "medium",
       "confidence": "medium"
     },
     {
+      "rule_id": "high_complexity",
+      "file": "settle.cpp",
+      "line": 1,
+      "end": 48,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
       "rule_id": "long_function",
-      "file": "settle",
+      "file": "settle.cpp",
       "line": 1,
       "end": 48,
       "severity": "high",
@@ -24,7 +33,7 @@
     },
     {
       "rule_id": "too_many_args",
-      "file": "signature",
+      "file": "signature.cpp",
       "line": 1,
       "end": 4,
       "severity": "high",

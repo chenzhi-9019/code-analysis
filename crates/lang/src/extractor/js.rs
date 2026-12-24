@@ -227,8 +227,8 @@ export { helper };
         let facts = parse_sample();
         let targets: Vec<&str> = facts.refers.iter().map(|r| r.to_module.as_str()).collect();
         assert!(targets.contains(&"react"), "{targets:?}");
-        assert!(targets.contains(&"path"), "{targets:?}");
-        assert!(targets.contains(&"side-effect"), "{targets:?}");
+        assert!(targets.contains(&"./utils/path"), "{targets:?}");
+        assert!(targets.contains(&"./side-effect"), "{targets:?}");
         assert!(facts.refers.iter().all(|r| r.from_module == "demo"));
 
         let increment = facts

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -74,7 +75,7 @@ def normalise(report: dict) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", default=str(ROOT / "target" / "debug" / "code-analy.exe"))
+    parser.add_argument("--exe", default=str(ROOT / os.environ.get("CARGO_TARGET_DIR", "target") / "debug" / ("code-analy.exe" if os.name == "nt" else "code-analy")))
     args = parser.parse_args()
 
     exe = Path(args.exe)

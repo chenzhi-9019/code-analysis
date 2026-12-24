@@ -123,17 +123,19 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "code-analy-cli"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "clap",
  "code-analy-core",
  "code-analy-lang",
+ "serde",
  "serde_json",
+ "shlex",
 ]
 
 [[package]]
 name = "code-analy-core"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "ignore",
  "petgraph",
@@ -144,10 +146,12 @@ dependencies = [
 
 [[package]]
 name = "code-analy-lang"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "code-analy-core",
  "rayon",
+ "serde",
+ "serde_json",
  "tree-sitter",
  "tree-sitter-c",
  "tree-sitter-cpp",

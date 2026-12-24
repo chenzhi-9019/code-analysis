@@ -24,14 +24,16 @@ pub struct ScanStats {
     pub languages: BTreeMap<String, usize>,
     /// 扩展名不在八语言之内的文件数。
     pub unknown_files: usize,
-    /// 因落在跳过目录里而未被扫描的文件数。
+    /// 兼容字段。剪枝后不递归统计子文件。
     pub skipped_files: usize,
+    pub skipped_dirs: usize,
 }
 
 /// 扫描结果。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ScanResult {
     pub files: Vec<FileEntry>,
+    pub manifests: Vec<PathBuf>,
     pub stats: ScanStats,
 }
 
@@ -63,17 +65,41 @@ pub fn lang_for_path(path: &Path) -> Option<Lang> {
 /// 递归扫描 `root`，跳过 `SKIP_DIRS`，不跟随符号链接。
 ///
 /// 不用 `.gitignore`（`standard_filters(false)`）：跳过规则只由 [`SKIP_DIRS`] 显式决定，
-/// 这样同一个目录在任何仓库里都得到同一份结果。落在跳过目录下的文件计入
-/// `stats.skipped_files`，不进入 `files`。
+/// 这样同一个目录在任何仓库里都得到同一份结果。剪枝的目录计入
+/// `stats.skipped_dirs`，不进入 `files`。
 pub fn scan_dir(root: &Path) -> Result<ScanResult, ScanError> {
+    scan_excluding(root, None)
+}
+
+pub fn scan_excluding(root: &Path, cache: Option<&Path>) -> Result<ScanResult, ScanError> {
+    let exclude = cache.and_then(|dir| {
+        let path = dir.canonicalize().ok()?;
+        Some(root.join(path.strip_prefix(root.canonicalize().ok()?).ok()?))
+    });
     if !root.is_dir() {
         return Err(ScanError::Root(root.to_path_buf()));
     }
 
     let mut result = ScanResult::default();
+    let skipped = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = skipped.clone();
     let walker = ignore::WalkBuilder::new(root)
         .follow_links(false)
         .standard_filters(false)
+        .filter_entry(move |entry| {
+            if entry.depth() > 0
+                && entry.file_type().is_some_and(|ty| ty.is_dir())
+                && (exclude.as_deref() == Some(entry.path())
+                    || entry
+                        .file_name()
+                        .to_str()
+                        .is_some_and(|n| SKIP_DIRS.contains(&n)))
+            {
+                counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return false;
+            }
+            true
+        })
         .build();
 
     for entry in walker {
@@ -82,22 +108,6 @@ pub fn scan_dir(root: &Path) -> Result<ScanResult, ScanError> {
             continue;
         }
         let path = entry.path();
-        let under_skipped_dir = path
-            .strip_prefix(root)
-            .ok()
-            .map(|rel| {
-                rel.components().any(|c| {
-                    let name = c.as_os_str().to_string_lossy();
-                    SKIP_DIRS.contains(&name.as_ref())
-                })
-            })
-            .unwrap_or(false);
-
-        if under_skipped_dir {
-            result.stats.skipped_files += 1;
-            continue;
-        }
-
         match lang_for_path(path) {
             Some(lang) => {
                 *result
@@ -110,10 +120,16 @@ pub fn scan_dir(root: &Path) -> Result<ScanResult, ScanError> {
                     lang,
                 });
             }
-            None => result.stats.unknown_files += 1,
+            None => {
+                if path.file_name().is_some_and(|n| n == "Cargo.toml") {
+                    result.manifests.push(path.to_owned());
+                }
+                result.stats.unknown_files += 1;
+            }
         }
     }
 
+    result.stats.skipped_dirs = skipped.load(std::sync::atomic::Ordering::Relaxed);
     result.files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(result)
 }
@@ -181,7 +197,7 @@ mod tests {
         let result = scan_dir(&dir).expect("scan");
         assert_eq!(result.files.len(), 1);
         assert_eq!(result.files[0].lang, Lang::Rust);
-        assert_eq!(result.stats.skipped_files, 2);
+        assert_eq!(result.stats.skipped_dirs, 2);
         fs::remove_dir_all(&dir).ok();
     }
 

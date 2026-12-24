@@ -4,8 +4,7 @@
 //! 两条纪律：
 //! 1. 阈值全部集中在 `Thresholds`，由 `Thresholds::from_settings` 从
 //!    [`Settings`] 读取（`--sensitivity` 插值后的结果），规则里不散落裸数字；
-//! 2. 判不了就不报：`feature_envy`/`data_clumps` 只能用近似信号，`evidence.detail`
-//!    必须写明「近似」与所用的代理指标。
+//! 2. 每条结果都应保留它使用的结构证据。
 //!
 //! `duplicate` 是 `clones` 模块的职责，本模块**不产出**该 `rule_id`。
 
@@ -15,9 +14,9 @@ use crate::facts::{Facts, Func, Type};
 use crate::report::{Confidence, Evidence, Finding, Location, Severity};
 use crate::settings::Settings;
 
-/// `comment_density` 判定的最小样本：短函数上的 token 密度没有统计意义，
+/// `comment_density` 判定的最小样本：短函数上的注释密度没有统计意义，
 /// 这是结构性下限（不是灵敏度阈值），不随 `--sensitivity` 移动。
-const TOKEN_RATIO_MIN_LOC: u32 = 20;
+const COMMENT_MIN_LOC: u32 = 20;
 
 /// 规则使用的全部阈值。
 ///
@@ -43,15 +42,15 @@ struct Thresholds {
     /// `large_type`：methods 上限。
     type_methods: u32,
 
-    /// `comment_density`：tokens/loc 上限。
-    token_ratio: f64,
+    /// `comment_density`：注释行比例下限。
+    comment_ratio: f64,
     /// `comment_density`：参与判定的 loc 下限。
-    token_ratio_loc: u32,
+    comment_ratio_loc: u32,
 
     /// `feature_envy`：他人字段访问的判定下限（总访问数）。
     envy_min_accesses: u32,
 
-    /// `data_clumps`：同文件高参数函数最少个数。
+    /// `data_clumps`：同文件共享参数组的函数数下限。
     clump_min_funcs: usize,
 }
 
@@ -70,8 +69,8 @@ impl Thresholds {
             loc_floor: loc_floor.ceil().max(0.0) as u32,
             type_fields: settings.effective("large_type.fields").ceil().max(0.0) as u32,
             type_methods: settings.effective("large_type.methods").ceil().max(0.0) as u32,
-            token_ratio: settings.effective("comment_density"),
-            token_ratio_loc: TOKEN_RATIO_MIN_LOC,
+            comment_ratio: settings.effective("comment_density"),
+            comment_ratio_loc: COMMENT_MIN_LOC,
             envy_min_accesses: settings
                 .effective("feature_envy.min_accesses")
                 .ceil()
@@ -104,11 +103,11 @@ impl Thresholds {
         )
     }
 
-    /// `Evidence.threshold`：token 密度判据，明确标注是近似。
+    /// `Evidence.threshold`：注释行判据。
     fn comment_source(&self) -> String {
         format!(
-            "tokens/loc < {:.2} 且 loc >= {}（近似判据：token 流不含注释，无法直接统计注释行）",
-            self.token_ratio, self.token_ratio_loc
+            "comment_lines/loc >= {:.2} 且 loc >= {}",
+            self.comment_ratio, self.comment_ratio_loc
         )
     }
 
@@ -120,12 +119,9 @@ impl Thresholds {
         )
     }
 
-    /// `Evidence.threshold`：数据泥团代理判据，明确标注是近似。
+    /// `Evidence.threshold`：共享连续参数组。
     fn clump_source(&self) -> String {
-        format!(
-            "params >= {} 且同文件 >= {} 个函数（近似判据：Func 无参数名）",
-            self.params, self.clump_min_funcs
-        )
+        format!("同文件 >= {} 个函数共享连续 3 个参数", self.clump_min_funcs)
     }
 }
 
@@ -144,6 +140,17 @@ pub fn evaluate(facts: &Facts, settings: &Settings) -> Vec<Finding> {
     let mut findings = Vec::new();
     findings.extend(too_many_args(facts, &thresholds));
     findings.extend(long_function(facts, &thresholds));
+    let min = settings.effective("high_complexity").ceil() as u32;
+    for f in facts.funcs.iter().filter(|f| f.cog_complexity >= min) {
+        findings.push(func_finding(
+            "high_complexity",
+            Severity::Medium,
+            Confidence::Medium,
+            f,
+            format!("{} 的认知复杂度为 {}", f.name, f.cog_complexity),
+            format!("cog_complexity >= {min}"),
+        ));
+    }
     findings.extend(large_type(facts, &thresholds));
     findings.extend(comment_density(facts, &thresholds));
     findings.extend(unused_abstraction(facts));
@@ -248,21 +255,18 @@ fn large_type(facts: &Facts, thresholds: &Thresholds) -> Vec<Finding> {
         .collect()
 }
 
-/// `comment_density`：token/loc 过低（且 loc ≥ 20）视为注释或空行占比过高。
-///
-/// `Func.token_bag` 在 extractor 里已经丢弃注释，无法直接统计注释行；这里用 token 密度
-/// 做**近似**信号，detail 里必须写明这一点。
+/// 每个包含注释的物理行最多计数一次。
 fn comment_density(facts: &Facts, thresholds: &Thresholds) -> Vec<Finding> {
     facts
         .funcs
         .iter()
         .filter_map(|f| {
             let loc = f.loc();
-            if loc < thresholds.token_ratio_loc {
+            if loc < thresholds.comment_ratio_loc {
                 return None;
             }
-            let ratio = f.tokens as f64 / loc as f64;
-            if ratio >= thresholds.token_ratio {
+            let ratio = f.comment_lines as f64 / loc as f64;
+            if ratio < thresholds.comment_ratio {
                 return None;
             }
 
@@ -272,8 +276,8 @@ fn comment_density(facts: &Facts, thresholds: &Thresholds) -> Vec<Finding> {
                 Confidence::Low,
                 f,
                 format!(
-                    "tokens={} / loc={} = {:.2} < {:.2}, loc={} >= {}；这是近似信号：token 流已丢弃注释，无法直接统计注释行，只能说明 token 密度低（注释或空行占比高）",
-                    f.tokens, loc, ratio, thresholds.token_ratio, loc, thresholds.token_ratio_loc
+                    "comment_lines={} / loc={} = {:.2} >= {:.2}",
+                    f.comment_lines, loc, ratio, thresholds.comment_ratio
                 ),
                 thresholds.comment_source(),
             ))
@@ -281,28 +285,23 @@ fn comment_density(facts: &Facts, thresholds: &Thresholds) -> Vec<Finding> {
         .collect()
 }
 
-/// `unused_abstraction`：函数名在 `refers` 中零命中，**仅在可确认时**报告。
-///
-/// 保守条件（缺一不报）：
-/// 1. `refers` 非空——否则无法区分「确实没人引用」与「符号表未接通」；
-/// 2. 函数所在模块至少有一条出向 `Refer`——模块没进入引用图时，「零命中」没有信息量；
-/// 3. 函数名不以 `pub`/`main`/`test` 开头——入口与公开面不算过度设计（`_` 前缀是
-///    「有意不用」的跨语言惯例，一并豁免）。
-///
-/// `Refer.name` 是 import 路径文本，这里按标识符 token 匹配而不是字符串包含，
-/// 避免 `used_helper` 命中 `helper`。`Func` 没有可见性字段，前缀匹配只是跨语言近似，
-/// 因此 confidence 恒为 Low。
-/// 判据是「本仓库里没有任何调用点指向它」：`Facts.calls` 由各语言 extractor 从调用表达式
-/// 收集，比 `Refer.name`（import 路径文本）可靠得多。三处豁免见函数体注释。
-///
-/// 已知局限（评审项 L4）：宏 token tree 里的调用抽不到（`format!`/`assert_eq!`/`vec!` 的实参），
-/// 会把只在这些宏里被用到的函数误判成死代码——这是当前最大的单一噪声源。
+/// 先匹配唯一的目标，未消歧的调用在同语言内保守按名豁免。
 fn unused_abstraction(facts: &Facts) -> Vec<Finding> {
     if facts.calls.is_empty() {
         return Vec::new();
     }
 
-    let called: BTreeSet<&str> = facts.calls.iter().map(|c| c.name.as_str()).collect();
+    let targets: BTreeSet<_> = facts
+        .calls
+        .iter()
+        .filter_map(|c| c.target.as_deref())
+        .collect();
+    let unresolved: BTreeSet<_> = facts
+        .calls
+        .iter()
+        .filter(|c| c.target.is_none())
+        .map(|c| (crate::symbols::family(&c.file), c.name.as_str()))
+        .collect();
 
     facts
         .funcs
@@ -313,7 +312,10 @@ fn unused_abstraction(facts: &Facts) -> Vec<Finding> {
             if f.in_trait_impl || f.is_public || f.in_test_module || f.loc() <= 2 {
                 return None;
             }
-            if exempt_from_unused(f) || called.contains(f.name.as_str()) {
+            if exempt_from_unused(f)
+                || targets.contains(format!("{}:{}:{}", f.file, f.start, f.qualified).as_str())
+                || unresolved.contains(&(crate::symbols::family(&f.file), f.name.as_str()))
+            {
                 return None;
             }
 
@@ -323,11 +325,11 @@ fn unused_abstraction(facts: &Facts) -> Vec<Finding> {
                 Confidence::Low,
                 f,
                 format!(
-                    "name={:?} 在 {} 个调用点中命中 0 次（名字级匹配）",
+                    "name={:?} 在 {} 个调用点中命中 0 次（含未消歧的同语言同名调用）",
                     f.name,
                     facts.calls.len()
                 ),
-                "函数名不在任何调用点的被调方里；跳过 main/pub/test 前缀".to_string(),
+                "无匹配调用，排除公开接口、测试和入口函数".to_string(),
             ))
         })
         .collect()
@@ -383,53 +385,43 @@ fn feature_envy(facts: &Facts, thresholds: &Thresholds) -> Vec<Finding> {
         .collect()
 }
 
-/// `data_clumps`：本版本只能做**同文件高参数函数密度**近似。
-///
-/// 真正的判据是「≥3 个函数共享 ≥3 个相同参数名」，但 `Func` 只有参数个数、没有参数名，
-/// 无法确认共享。可选做法是直接返回空；这里选择保留近似信号，因为同一文件里堆积多个
-/// 高参数函数本身就是数据泥团的常见征兆，detail 会写明近似与代理指标。将来 IR 若增加
-/// 参数名，应替换为精确判定。
+/// 共享参数要求顺序、名称及已知类型一致。相同函数组的重叠窗口只报一次。
 fn data_clumps(facts: &Facts, thresholds: &Thresholds) -> Vec<Finding> {
-    let mut by_file: BTreeMap<&str, Vec<&Func>> = BTreeMap::new();
-    for f in &facts.funcs {
-        by_file.entry(f.file.as_str()).or_default().push(f);
+    let mut groups: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+    for (i, f) in facts
+        .funcs
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| !f.in_test_module)
+    {
+        for window in f.parameters.windows(3) {
+            let group = groups.entry((&f.file, window)).or_default();
+            if group.last() != Some(&i) {
+                group.push(i);
+            }
+        }
     }
-
-    let mut findings = Vec::new();
-    for (file, funcs) in &by_file {
-        let heavy: Vec<&Func> = funcs
-            .iter()
-            .copied()
-            .filter(|f| f.params >= thresholds.params)
-            .collect();
-        if heavy.len() < thresholds.clump_min_funcs {
+    let mut seen = BTreeSet::new();
+    let mut hits = Vec::new();
+    for ((_, params), members) in groups {
+        if members.len() < thresholds.clump_min_funcs || !seen.insert(members.clone()) {
             continue;
         }
-
-        let first = heavy.iter().copied().min_by(|a, b| {
-            (a.start, a.end, a.name.as_str()).cmp(&(b.start, b.end, b.name.as_str()))
-        });
-        let Some(first) = first else {
-            continue;
-        };
-
-        let params: Vec<String> = heavy.iter().map(|f| f.params.to_string()).collect();
-        findings.push(func_finding(
+        let first = members
+            .iter()
+            .map(|i| &facts.funcs[*i])
+            .min_by_key(|f| f.start)
+            .unwrap();
+        hits.push(func_finding(
             "data_clumps",
             Severity::Medium,
-            Confidence::Low,
+            Confidence::Medium,
             first,
-            format!(
-                "文件 {} 有 {} 个函数 params >= {}（{}）；这是近似：Func 没有参数名，无法确认这些函数共享同一组参数，只能用「同文件高参数函数密度」代理数据泥团",
-                file,
-                heavy.len(),
-                thresholds.params,
-                params.join(", ")
-            ),
+            format!("{} 个函数共享参数组 ({})", members.len(), params.join(", ")),
             thresholds.clump_source(),
         ));
     }
-    findings
+    hits
 }
 
 /// 由函数事实构造一条 finding；所有规则共用同一套位置与证据结构。
@@ -488,6 +480,7 @@ mod tests {
         crate::facts::Call {
             file: file.to_string(),
             name: name.to_string(),
+            ..Default::default()
         }
     }
 
@@ -701,27 +694,19 @@ mod tests {
     }
 
     #[test]
-    fn comment_density_flags_sparse_functions_and_labels_the_signal_approximate() {
-        let funcs = vec![
-            func(FILE_A, "sparse", 1, 40, 1, 10), // loc 40, tokens/loc = 0.25
-            func(FILE_A, "dense", 50, 89, 1, 120), // loc 40, tokens/loc = 3.0
-            func(FILE_A, "short_sparse", 100, 118, 1, 1), // loc 19，不参与判定
-        ];
-
+    fn comment_density_counts_comment_lines_but_not_blank_lines() {
+        let mut high = func(FILE_A, "high", 1, 40, 1, 100);
+        high.comment_lines = 20;
+        let mut short = func(FILE_A, "short", 50, 68, 1, 1);
+        short.comment_lines = 17;
         let findings = eval(&Facts {
-            funcs,
+            funcs: vec![high, short, func(FILE_A, "blank", 100, 140, 1, 2)],
             ..Default::default()
         });
         let hits = matching(&findings, "comment_density");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].loc.start, 1);
-        assert_eq!(hits[0].severity, Severity::Low);
-        assert_eq!(hits[0].confidence, Confidence::Low);
-        let detail = &hits[0].evidence.detail;
-        assert!(detail.contains("tokens=10"), "{detail}");
-        assert!(detail.contains("loc=40"), "{detail}");
-        assert!(detail.contains("0.25"), "{detail}");
-        assert!(detail.contains("近似"), "{detail}");
+        assert!(hits[0].evidence.detail.contains("comment_lines=20"));
     }
 
     #[test]
@@ -877,25 +862,25 @@ mod tests {
     }
 
     #[test]
-    fn data_clumps_flags_three_high_param_functions_in_one_file_as_approximation() {
-        let funcs = vec![
-            func(FILE_A, "a1", 1, 3, 7, 10),
-            func(FILE_A, "a2", 5, 7, 7, 10),
-            func(FILE_A, "a3", 9, 11, 7, 10),
-            func(FILE_B, "b1", 1, 3, 7, 10),
-        ];
-
-        let findings = eval(&Facts {
+    fn data_clumps_requires_shared_names_and_types() {
+        let mut funcs = (0..3)
+            .map(|n| func(FILE_A, "f", 1 + n * 5, 3 + n * 5, 7, 10))
+            .collect::<Vec<_>>();
+        for f in &mut funcs {
+            f.parameters = vec![
+                "a:i32".into(),
+                "b:i32".into(),
+                "c:i32".into(),
+                "d:i32".into(),
+            ];
+        }
+        let mut facts = Facts {
             funcs,
             ..Default::default()
-        });
-        let hits = matching(&findings, "data_clumps");
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].loc.file, FILE_A);
-        assert_eq!(hits[0].confidence, Confidence::Low);
-        let detail = &hits[0].evidence.detail;
-        assert!(detail.contains("3 个函数"), "{detail}");
-        assert!(detail.contains("近似"), "{detail}");
+        };
+        assert_eq!(matching(&eval(&facts), "data_clumps").len(), 1);
+        facts.funcs[2].parameters[1] = "b:f64".into();
+        assert!(matching(&eval(&facts), "data_clumps").is_empty());
     }
 
     #[test]

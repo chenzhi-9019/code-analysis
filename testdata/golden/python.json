@@ -1,7 +1,8 @@
 {
-  "version": 2,
+  "version": 3,
   "counts_by_rule": {
     "duplicate": 1,
+    "high_complexity": 1,
     "long_function": 1,
     "too_many_args": 1,
     "unused_abstraction": 4
@@ -9,7 +10,7 @@
   "findings": [
     {
       "rule_id": "duplicate",
-      "file": "report",
+      "file": "report.py",
       "line": 1,
       "end": 11,
       "severity": "medium",
@@ -17,7 +18,7 @@
     },
     {
       "rule_id": "unused_abstraction",
-      "file": "report",
+      "file": "report.py",
       "line": 1,
       "end": 11,
       "severity": "medium",
@@ -25,15 +26,23 @@
     },
     {
       "rule_id": "unused_abstraction",
-      "file": "report",
+      "file": "report.py",
       "line": 14,
       "end": 24,
       "severity": "medium",
       "confidence": "low"
     },
     {
+      "rule_id": "high_complexity",
+      "file": "settle.py",
+      "line": 1,
+      "end": 48,
+      "severity": "medium",
+      "confidence": "medium"
+    },
+    {
       "rule_id": "long_function",
-      "file": "settle",
+      "file": "settle.py",
       "line": 1,
       "end": 48,
       "severity": "high",
@@ -41,7 +50,7 @@
     },
     {
       "rule_id": "unused_abstraction",
-      "file": "settle",
+      "file": "settle.py",
       "line": 1,
       "end": 48,
       "severity": "medium",
@@ -49,7 +58,7 @@
     },
     {
       "rule_id": "too_many_args",
-      "file": "signature",
+      "file": "signature.py",
       "line": 1,
       "end": 4,
       "severity": "high",
@@ -57,7 +66,7 @@
     },
     {
       "rule_id": "unused_abstraction",
-      "file": "signature",
+      "file": "signature.py",
       "line": 1,
       "end": 4,
       "severity": "medium",

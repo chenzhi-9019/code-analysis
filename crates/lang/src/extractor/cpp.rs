@@ -372,7 +372,7 @@ int area(const Shape& s) {
         let facts = parse_sample();
         let targets: Vec<&str> = facts.refers.iter().map(|r| r.to_module.as_str()).collect();
         assert!(targets.contains(&"vector"), "{targets:?}");
-        assert!(targets.contains(&"shape"), "{targets:?}");
+        assert!(targets.contains(&"shape.h"), "{targets:?}");
         assert!(facts.refers.iter().all(|r| r.from_module == "demo"));
 
         let area = facts.funcs.iter().find(|f| f.name == "area").expect("area");

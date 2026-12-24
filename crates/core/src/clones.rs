@@ -10,7 +10,7 @@
 //! 4. 校验：`overlap = |A∩B| / min(|A|,|B|)`（多重集口径），阈值 `duplicate.overlap`；
 //! 5. 合并：通过阈值的函数对用并查集连成簇，**每簇只产出一条 finding**，
 //!    单函数不参与任何重复时不产出；
-//! 6. 单桶 pair 数超 [`MAX_PAIRS_PER_BUCKET`] 时整桶跳过（静默，由调用方统计）。
+//! 6. 超预算时先比较共享片段的代表函数，并报告未比较的候选数。
 //!
 //! 簇的 finding 取簇内 `(file, start)` 最小者作 `loc`，`evidence.detail` 列出其余
 //! 成员（最多 8 个位置，超出用「另有 N 处」收口），档位取簇内最高
@@ -36,7 +36,7 @@ use crate::settings::Settings;
 /// 长度分桶的上界：`<30` 落第一桶、`<50` 落第二桶……最后一桶无上界。
 const BUCKET_UPPER_BOUNDS: [usize; 5] = [30, 50, 80, 120, 200];
 
-/// 单个桶（含一对相邻桶）允许的 pair 上限，超限整组跳过。
+/// 单个桶（含一对相邻桶）允许的 pair 预算。相同序列合并不消耗此预算。
 const MAX_PAIRS_PER_BUCKET: usize = 20_000;
 
 /// 簇内最多列出的「其余位置」数；也是成员过多时置信度降为 `low` 的门槛。
@@ -119,6 +119,17 @@ struct DuplicatePair {
 /// 结果按 `(file, start, rule_id)` 排序；同一位置的多条 finding 再用
 /// `evidence.detail` 兜底，保证与遍历顺序无关（golden 可回归）。
 pub fn detect(facts: &Facts, settings: &Settings) -> Vec<Finding> {
+    analyze(facts, settings).0
+}
+#[derive(Debug, Default)]
+pub struct Coverage {
+    pub skipped_pairs: usize,
+    pub affected_funcs: usize,
+}
+
+/// 先按完整归一化序列聚合。哈希冲突仍由序列相等性判断。
+pub fn analyze(facts: &Facts, settings: &Settings) -> (Vec<Finding>, Coverage) {
+    let mut skipped = 0;
     let min_tokens = settings.effective("duplicate.min_tokens") as usize;
     let overlap_threshold = settings.effective("duplicate.overlap");
 
@@ -129,41 +140,65 @@ pub fn detect(facts: &Facts, settings: &Settings) -> Vec<Finding> {
         .collect();
 
     let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); BUCKET_UPPER_BOUNDS.len() + 1];
-    for (index, func) in candidates.iter().enumerate() {
-        buckets[bucket_index(func.token_bag.len())].push(index);
-    }
-
     let mut duplicates = Vec::new();
+    let mut groups: HashMap<&[String], usize> = HashMap::new();
+    let mut names = std::collections::HashSet::new();
+    for (i, f) in candidates.iter().enumerate() {
+        let first = *groups.entry(&f.token_bag).or_insert(i);
+        let fresh = names.insert((first, &f.name));
+        if first == i {
+            buckets[bucket_index(f.token_bag.len())].push(i);
+        } else {
+            duplicates.push(DuplicatePair {
+                left: first,
+                right: i,
+                tier: if fresh {
+                    Tier::Renamed
+                } else {
+                    Tier::Identical
+                },
+            });
+        }
+    }
+    let mut affected = std::collections::BTreeSet::new();
     for (bucket, group) in buckets.iter().enumerate() {
-        // 桶内两两比较。
-        compare_group(
-            &candidates,
-            group,
-            group,
-            true,
-            overlap_threshold,
-            &mut duplicates,
-        );
-        // 相邻桶互相比较，避免长度正好落在桶边界时漏配。
-        if let Some(adjacent) = buckets.get(bucket + 1) {
-            compare_group(
+        for (j, other) in buckets.iter().enumerate().skip(bucket).take(2) {
+            let count = compare_group(
                 &candidates,
                 group,
-                adjacent,
-                false,
+                other,
+                bucket == j,
                 overlap_threshold,
                 &mut duplicates,
             );
+            if count > 0 {
+                // 按受限比较组所覆盖的函数统计，跨组去重。
+                affected.extend(group.iter().chain(other).copied());
+                skipped += count;
+            }
         }
     }
-
+    let affected_funcs = if skipped == 0 {
+        0
+    } else {
+        candidates
+            .iter()
+            .filter(|f| affected.contains(&groups[f.token_bag.as_slice()]))
+            .count()
+    };
     let mut findings = cluster_findings(&candidates, &duplicates, min_tokens, overlap_threshold);
     findings.sort_by(|left, right| {
         left.sort_key()
             .cmp(&right.sort_key())
             .then_with(|| left.evidence.detail.cmp(&right.evidence.detail))
     });
-    findings
+    (
+        findings,
+        Coverage {
+            skipped_pairs: skipped,
+            affected_funcs,
+        },
+    )
 }
 
 /// 长度落在哪个桶：下界 20/30/50/80/120/200，最后一桶无上界。
@@ -185,9 +220,9 @@ fn compare_group(
     same_group: bool,
     overlap_threshold: f64,
     pairs: &mut Vec<DuplicatePair>,
-) {
+) -> usize {
     if left.is_empty() || right.is_empty() {
-        return;
+        return 0;
     }
     let possible = if same_group {
         left.len().saturating_mul(left.len().saturating_sub(1)) / 2
@@ -195,7 +230,43 @@ fn compare_group(
         left.len().saturating_mul(right.len())
     };
     if possible > MAX_PAIRS_PER_BUCKET {
-        return;
+        // 优先稀有片段，固定处理顺序，预算耗尽仍能返回已确认的结果。
+        let mut postings: HashMap<&[String], Vec<usize>> = HashMap::new();
+        for &j in right {
+            for segment in candidates[j].token_bag.windows(5) {
+                let list = postings.entry(segment).or_default();
+                if list.last() != Some(&j) {
+                    list.push(j);
+                }
+            }
+        }
+        let mut compared = 0;
+        for &i in left {
+            let mut lists: Vec<_> = candidates[i]
+                .token_bag
+                .windows(5)
+                .filter_map(|k| postings.get(k))
+                .collect();
+            lists.sort_by_key(|list| list.len());
+            let mut seen = std::collections::HashSet::new();
+            for list in lists {
+                let start = if same_group {
+                    list.partition_point(|&j| j <= i)
+                } else {
+                    0
+                };
+                for &j in &list[start..] {
+                    if seen.insert(j) {
+                        consider(candidates, i, j, overlap_threshold, pairs);
+                        compared += 1;
+                        if compared == MAX_PAIRS_PER_BUCKET {
+                            return possible - compared;
+                        }
+                    }
+                }
+            }
+        }
+        return possible - compared;
     }
 
     for (offset, &left_index) in left.iter().enumerate() {
@@ -210,6 +281,7 @@ fn compare_group(
             );
         }
     }
+    0
 }
 
 /// 档位判定与 Overlap 校验都通过后，记录一条待合并的函数对。
@@ -520,6 +592,30 @@ mod tests {
     /// 默认灵敏度（s=0.5）下跑一遍：min_tokens=20、overlap=0.70，等价于首版行为。
     fn detect_default(facts: &Facts) -> Vec<Finding> {
         detect(facts, &Settings::new(0.5, facts))
+    }
+
+    #[test]
+    fn exact_copies_are_not_lost_when_the_pair_budget_is_exceeded() {
+        for n in [200, 201, 1000] {
+            let facts = facts_with((1..=n).map(|i| func("copies.py", i)).collect());
+            let (hits, coverage) = analyze(&facts, &Settings::new(0.5, &facts));
+            assert_eq!(hits.len(), 1);
+            assert!(hits[0].evidence.detail.contains(&format!("{n} 个成员")));
+            assert_eq!(coverage.skipped_pairs, 0);
+            assert_eq!(coverage.affected_funcs, 0);
+        }
+    }
+    #[test]
+    fn unexamined_candidates_are_reported() {
+        let facts = facts_with(
+            (1..=201)
+                .map(|i| func_with("unique.py", i, vec![format!("token{i}"); 30]))
+                .collect(),
+        );
+        let (hits, coverage) = analyze(&facts, &Settings::new(0.5, &facts));
+        assert!(hits.is_empty());
+        assert_eq!(coverage.skipped_pairs, 20100);
+        assert_eq!(coverage.affected_funcs, 201);
     }
 
     #[test]
