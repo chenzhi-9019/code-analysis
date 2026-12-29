@@ -122,3 +122,59 @@ fn complete_projects_have_expected_symbols_and_control_flow() {
         }
     }
 }
+
+#[test]
+fn gateway_routes_resolve_to_the_correct_implementation() {
+    for (lang, modules, source, name, target) in [
+        ("c", 4, "session.c", "route", "route.c"),
+        ("cpp", 4, "session.cpp", "admit", "ledger.cpp"),
+        (
+            "go",
+            3,
+            "protocol/session.go",
+            "Request",
+            "fabric/ledger.go",
+        ),
+        ("java", 3, "Session.java", "route", "Traffic.java"),
+        ("python", 3, "session.py", "submit", "routing.py"),
+        ("rust", 3, "src/session.rs", "send", "src/fabric.rs"),
+        ("js", 3, "controller.mjs", "admit", "fabric.mjs"),
+        ("ts", 3, "router.ts", "route", "router.ts"),
+    ] {
+        let d = scan(&format!("gateway/{lang}"), None);
+        assert_eq!(d["summary"]["modules"], modules, "{lang}");
+        let facts = &d["facts"];
+        let calls: Vec<_> = facts["calls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["file"] == source && c["name"] == name)
+            .collect();
+        assert_eq!(calls.len(), 1, "{lang}: {name}");
+        let id = calls[0]["target"].as_str().expect("routing target");
+        assert!(id.starts_with(&format!("{target}:")), "{lang}: {id}");
+        assert!(
+            facts["flows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|flow| flow["function"] == id
+                    && flow["blocks"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|b| b["successors"].as_array().unwrap().len() > 1)),
+            "{lang}: no route decision"
+        );
+        assert!(hits(&d, "cyclic_dependency").is_empty(), "{lang}");
+        assert!(hits(&d, "single_use_forwarder").is_empty(), "{lang}");
+    }
+}
+
+#[test]
+fn gateway_complexity_is_localized_to_the_dispatch_layer() {
+    let go = scan("gateway/go", None);
+    let js = scan("gateway/js", None);
+    assert_eq!(hits(&go, "high_complexity"), [("protocol/session.go", 19)]);
+    assert_eq!(hits(&js, "high_complexity"), [("controller.mjs", 3)]);
+}
