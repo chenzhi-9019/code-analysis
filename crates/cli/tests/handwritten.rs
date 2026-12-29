@@ -178,3 +178,82 @@ fn gateway_complexity_is_localized_to_the_dispatch_layer() {
     assert_eq!(hits(&go, "high_complexity"), [("protocol/session.go", 19)]);
     assert_eq!(hits(&js, "high_complexity"), [("controller.mjs", 3)]);
 }
+
+#[test]
+fn paired_smell_fixtures_cover_member_access_clumps_and_boundaries() {
+    let before = scan("smells/code/bad", None);
+    let after = scan("smells/code/good", None);
+    for (rule, file, line) in [
+        ("comment_density", "format.js", 1),
+        ("feature_envy", "Pricing.java", 7),
+        ("data_clumps", "endpoint.cpp", 2),
+        ("duplicate", "allowance.go", 3),
+        ("too_many_args", "publish.ts", 1),
+        ("large_type", "terminal.rs", 1),
+        ("long_function", "tariff.py", 1),
+        ("high_complexity", "tariff.py", 1),
+        ("unused_abstraction", "lease.c", 1),
+        ("unreachable_candidate", "dispatch.py", 5),
+        ("overwritten_assignment", "dispatch.py", 9),
+    ] {
+        assert!(hits(&before, rule).contains(&(file, line)), "{rule} {file}");
+        assert!(
+            !hits(&after, rule).iter().any(|(path, _)| *path == file),
+            "{rule} {file}"
+        );
+    }
+}
+
+#[test]
+fn separating_transport_storage_and_presentation_breaks_cycle() {
+    let before = scan("smells/structure/bad", Some("../policy.json"));
+    let after = scan("smells/structure/good", Some("../policy.json"));
+    for rule in [
+        "cyclic_dependency",
+        "god_component",
+        "hub_like",
+        "fan_out_budget",
+        "unstable_dependency",
+    ] {
+        assert_eq!(hits(&before, rule), [("domain/control.js", 1)], "{rule}");
+        assert!(
+            !hits(&after, rule).contains(&("domain/control.js", 1)),
+            "{rule}"
+        );
+    }
+    assert_eq!(hits(&before, "forbidden_dependency").len(), 4);
+    for rule in [
+        "cyclic_dependency",
+        "forbidden_dependency",
+        "fan_out_budget",
+    ] {
+        assert!(hits(&after, rule).is_empty(), "{rule}");
+    }
+    let core = |report: &Value| {
+        let m = report["facts"]["modules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["id"] == "domain/control.js")
+            .unwrap();
+        (
+            m["fan_in"].as_u64().unwrap(),
+            m["fan_out"].as_u64().unwrap(),
+        )
+    };
+    assert_eq!(core(&before), (5, 5));
+    assert_eq!(core(&after), (1, 1));
+}
+
+#[test]
+fn forwarding_layers_are_removed_together() {
+    let before = scan("smells/abstraction/bad", None);
+    let after = scan("smells/abstraction/good", None);
+    assert_eq!(
+        hits(&before, "single_use_forwarder"),
+        [("adapter.c", 5), ("adapter.c", 9), ("adapter.c", 13)]
+    );
+    assert_eq!(hits(&before, "unused_abstraction"), [("reserve.ts", 1)]);
+    assert!(hits(&after, "single_use_forwarder").is_empty());
+    assert!(hits(&after, "unused_abstraction").is_empty());
+}

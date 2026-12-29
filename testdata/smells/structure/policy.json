@@ -1,0 +1,4 @@
+{
+  "forbidden": [["domain", "device"], ["domain", "store"], ["ui","store"]],
+  "max_fan_out": 3
+}

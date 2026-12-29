@@ -1,0 +1,17 @@
+pub struct Terminal {
+    pub label: String,
+    pub peer: String,
+    pub port: u16,
+    pub retries: usize,
+    pub last_seen: u64,
+    pub tenant: String,
+    pub tax_rate: u16,
+    pub paid: bool,
+    pub invoice_id: String,
+    pub print_copies: usize,
+    pub paper_width: u16,
+    pub color: bool,
+    pub font: String,
+    pub margin: usize,
+    pub duplex: bool,
+}

@@ -1,0 +1,6 @@
+{
+  "must_check": ["InitChannel"],
+  "resources": {"AcquireBuffer":["ReleaseBuffer"]},
+  "transfers":["Enqueue"],
+  "blocking":["WaitResponse", "sleep"]
+}

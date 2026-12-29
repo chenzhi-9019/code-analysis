@@ -101,6 +101,8 @@ code-analy --dir . --compile-commands build/compile_commands.json --cache-dir .a
 
 [固定测试数据及复现方法](testdata/README.md) 包含八个独立工程、静态缺陷正反例和兼容性快照。
 
+[坏味道、架构腐化与过度设计](testdata/smells/README.md) 收录 30 项静态规则的缺陷及修正样本、已知误报和漏报、100 组业务对照与历史回放。查看[逐例结果](testdata/smells/results.md)。
+
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings

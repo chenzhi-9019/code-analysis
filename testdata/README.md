@@ -2,6 +2,7 @@
 
 | 目录 | 用途 | 断言 |
 |---|---|---|
+| [smells](smells) | 代码、架构腐化、过度设计、可靠性和历史变更 | [30 项规则和上下文实测](smells/results.md)，只读缺陷源码 |
 | [gateway](gateway) | 同一主备通信网关的八语言实现，固定路由预期与连续会话 | [分析记录](gateway/analysis.md)、行为核对器、CLI 跨模块回归 |
 | [projects](projects) | 可独立运行的八个小工程，覆盖真实控制流和模块协作 | [Rust CLI 测试](../crates/cli/tests/handwritten.rs)逐工程校验模块、符号、参数、分支及指定规则的误报 |
 | [rules](rules) | 仅用于解析的缺陷与对照样本，禁止编译执行 | 同一 CLI 测试核对文件、行号、依赖边及豁免；[资源测试](../scripts/review/test_review.py)核对资源、起点及路径终点 |
@@ -15,6 +16,7 @@
 cargo test --workspace --locked
 bash testdata/gateway/verify.sh
 cargo build --release --locked
+python scripts/review/check_smells.py --binary target/release/code-analy
 python scripts/review/test_review.py
 python scripts/compare_sensitivity.py
 ```

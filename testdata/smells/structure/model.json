@@ -1,0 +1,9 @@
+{
+  "layers": {
+    "ui": {"paths":["ui"],"allow":["app"]},
+    "app": {"paths":["app"],"allow":["domain","store","device"]},
+    "domain": {"paths":["domain"],"allow":[]},
+    "device": {"paths":["device"],"allow":["domain"]},
+    "store": {"paths":["store"],"allow":["domain"]}
+  }
+}

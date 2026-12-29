@@ -1,0 +1,101 @@
+id|family|file|bad_anchor|good_anchor|contract
+N01|可读性|values.py|def f(|def seconds_between_days(|命名不表意，时间差的单位和方向应明确
+N02|可读性|values.py|def bill(|def bill(|魔法值，费率与税区应可被独立说明和修改
+N03|可读性|values.py|def deliver(|def deliver(|布尔开关组合隐藏行为，调用者应能表达发送策略
+N04|可读性|values.py|def summarize(|def summarize(|过滤汇总引入无用临时列表，读数流只允许遍历一次
+N05|可读性|values.py|def settle(|def settle(|同一变量先表示金额后表示文本，保持数值到格式化边界
+N06|可读性|legacy.c|int decode(|int decode(|三重嵌套包裹单一成功路径，先排除非法值
+N07|可读性|legacy.c|int translate_id(|bool translate_id(|错误哨兵与整数结果混在同一返回通道
+N08|可读性|topology.py|def acquire(|def acquire(|两个分支行为完全相同，先统一准入条件
+V01|数据与副作用|values.py|def set_mode(|def with_mode(|全局模式在并行请求间泄漏，设置应属于会话
+V02|数据与副作用|values.py|def remember(|def remember(|可变默认列表使不同调用共享历史
+V03|数据与副作用|values.py|def transfer(|class Money:|基本类型偏执，金额与币种不可拆分传递
+V04|数据与副作用|values.py|def cart_size(|def cart_size(|查询会删除购物车项目，计数操作不得修改对象
+V05|数据与副作用|values.py|def normalize(|def normalize(|调用者保留原偏好，嵌套字典不应被原地修改
+V06|数据与副作用|types.ts|class Device |class Device |临时字段只用于下一次打印，未准备或重复调用会复用旧状态
+V07|数据与副作用|types.ts|class Balance |class Balance |贫血数据类，提款约束由外部代码维护且余额可任意写
+V08|数据与副作用|legacy.c|int selected(|int selected(|隐式上下文依赖，两个设备实例不能共享单个活动端口
+V09|数据与副作用|service.js|function snapshot(|function snapshot(|快照泄漏内部可变引用，调用者可能破坏缓存
+O01|对象关系|values.py|def account_key(|def account_key(|消息链穿透合同和账户内部结构
+O02|对象关系|values.py|def update_cache(|def update_cache(|过度亲密，调用方直接改缓存私有索引和大小
+O03|对象关系|types.ts|class LockedList |class LockedList |拒绝继承，父类允许写入而子类总抛异常
+O04|对象关系|types.ts|class Email |class Email |语义相同的替代实现使用不兼容接口
+O05|对象关系|types.ts|interface Remote |interface Query |胖接口强迫只读设备实现不支持的维护操作
+O06|对象关系|types.ts|type Shape |interface Shape |面积与周长重复按类型分派，新增形状要同步修改
+O07|对象关系|types.ts|class InkjetPrinter |const laserPrinter |平行继承体系，设备每增加一型都需新增空打印机子类
+O08|对象关系|types.ts|class JobQueue |class JobQueue |深继承链上的中间层没有状态或行为
+O09|对象关系|lifecycle.cpp|class BufferView |class BufferView |对外返回可写容器引用使封装失效
+O10|对象关系|lifecycle.cpp|class Exporter |class Exporter |合同允许通过基类指针销毁派生对象，基类缺少虚析构
+D01|过度设计|composition.java|interface PricePolicy |class Price |单一恒等策略没有替换、隔离或测试需求
+D02|过度设计|composition.java|class PolicyFactoryProvider |class Price |工厂的提供者又创建工厂，只能产生一个无状态对象
+D03|过度设计|composition.java|class CounterBuilder |record Counter(|只有一个必填整数也使用多步建造器
+D04|过度设计|composition.java|class RecordBase|interface RecordStore|缓存映射会话三个类型参数不参与任何契约
+D05|过度设计|composition.java|class FutureOptions |record Options(|尚未批准分片和多云需求却先增加选项
+D06|过度设计|composition.java|class EventBus |class Button |单一同步按钮回调绕道事件总线，无多订阅者
+D07|过度设计|composition.java|class ClockHolder |record Timer(|可变全局单例代替可注入时钟
+D08|过度设计|composition.java|class Mapper |class PlainMapper |模板方法前后钩子都是恒等变换
+D09|过度设计|types.ts|class Category |type Category |惰性类只包一个字符串，没有验证或身份语义
+D10|过度设计|evolution.go|type MirrorStore |type Store |中间人只转发保存请求，无协议适配或权限边界
+D11|过度设计|evolution.go|type ReportFactory |type Report |单字段值对象引入无策略工厂
+D12|过度设计|evolution.go|type Adapter |type Adapter |推测性通用化，未支持的未来模式占用运行分支
+D13|过度设计|allocation.rs|pub trait Stage|pub fn keep|为单一恒等操作引入泛型流水线及恒等实现
+A01|架构腐化|composition.java|class Registry |class Worker |字符串服务定位器隐藏依赖和类型错误
+A02|架构腐化|service.js|function loadProfile(|function loadProfile(|分布式单体，读取一次账单要依赖三个远程服务同时可用
+A03|架构腐化|service.js|function cancel(|function cancel(|数据库和消息总线双写，中间失败可能使取消事件丢失
+A04|架构腐化|service.js|function changeEmail(|function changeEmail(|跨服务写私有表，绕过身份服务契约
+A05|架构腐化|service.js|function processEvent(|function processEvent(|事件至少一次交付，重复消费会重复计费
+A06|架构腐化|topology.py|def create_order(|def create_order(|预留库存后扣款失败，缺少补偿边界；对照假定工作流契约负责补偿
+A07|架构腐化|topology.py|def snapshot(|def snapshot(|公开整个内部字典，私有字段变更泄漏给消费者
+A08|架构腐化|topology.py|def migrate(|def migrate(|滚动升级先删除旧列，旧版本读取失败；对照为扩展和回填阶段
+A09|架构腐化|topology.py|def index_updates(|def index_updates(|处理更新事件又发布同名事件，会形成消息反馈环
+A10|架构腐化|topology.py|def render(|def render(|展示层穿透仓储直接读取持久化缓存
+A11|架构腐化|topology.py|def schedule(|def schedule(|动态按字符串定位类型，依赖图无法直接还原运行时组件
+A12|架构腐化|evolution.go|type Account |type Tariffs |发散式变化风险：展示、费率和存储三种变化原因；需历史提交确认
+A13|架构腐化|evolution.go|func Serialize(|type JobPolicy |霰弹式修改风险：新增任务类型需同时更改协议、超时、队列；需变更记录确认
+A14|架构腐化|evolution.go|type Module |type ReadySender |时间耦合，调用方必须先初始化再发送
+A15|架构腐化|service.js|function routeOrder(|const tariffs |同一业务规则分散到路由和价格两个入口
+A16|架构腐化|topology.py|def process_payment(|def process_payment(|领域服务依赖通用容器，执行前无法得知真实依赖
+R01|可靠性|service.js|function poll(|function poll(|无限重试且不区分永久错误，无退避
+R02|可靠性|service.js|function rebuild(|function rebuild(|空异常处理吞掉加载失败
+R03|可靠性|service.js|function start(|function start(|订阅无法注销，重复挂载积累回调
+R04|可靠性|topology.py|def drain(|def drain(|循环内弹出后立刻重新压回，无前进性
+R05|可靠性|allocation.rs|pub fn read_port(|pub fn read_port(|非法输入被当作有效端口零
+R06|可靠性|allocation.rs|pub fn frame_len(|pub fn frame_len(|报文长度超过 u16 时发生静默截断
+R07|可靠性|legacy.c|int record_value(|int record_value(|格式化写失败依然返回成功
+R08|可靠性|legacy.c|int flush_once(|int flush_once(|两次查询间可能有并发写入，检查与清空未原子化
+R09|可靠性|lifecycle.cpp|delayed()|delayed()|延迟回调捕获裸 this，回调执行时对象可能已析构
+R10|可靠性|lifecycle.cpp|void publish(|void publish(|持锁调用可重入的外部函数
+R11|可靠性|lifecycle.cpp|bool claim(|bool claim(|配额检查和增加没有同步保护
+P01|性能|service.js|function listUsers(|function listUsers(|N+1 查询，接口支持按标识批量获取
+P02|性能|service.js|function writeAll(|function writeAll(|整批并发请求无上限，调用方不需要响应体
+P03|性能|service.js|function buildPage(|function buildPage(|每个订单全表查找，商品标识唯一时可预建索引
+P04|性能|allocation.rs|pub fn find_label(|pub fn find_label(|获取单个元素前复制整个切片
+P05|性能|allocation.rs|pub fn unique(|pub fn unique(|循环内线性查重，输入规模大时呈平方增长
+P06|性能|allocation.rs|pub fn build_title(|pub fn build_title(|连续分配并复制中间字符串
+T01|测试质量|quality.py|def test_first(|def test_first(|依赖其他测试先写共享数据
+T02|测试质量|quality.py|def wait_for_worker(|def wait_for_worker(|用固定睡眠替代明确完成信号
+T03|测试质量|quality.py|def test_order(|def test_order(|缺少结果断言，错误数量也能通过
+T04|测试质量|quality.py|def test_discount(|def test_discount(|用被测方法自身计算预期，固定九折应独立断言
+T05|测试质量|quality.py|def test_timestamp(|def test_timestamp(|依赖真实时钟导致整分钟偶发失败
+T06|测试质量|quality.py|def test_store(|def test_store(|测试写入共享数据库后未清理
+T07|测试质量|quality.py|def test_report(|def test_report(|多个无诊断的真值断言混合了内容和投递行为
+T08|测试质量|quality.py|def test_failure(|def test_failure(|吞掉任意异常且未抛异常也通过
+A17|架构腐化|extensions.ts|function select(|function select(|插件扩展需要修改中央分支和签名，插件按声明标识注册即可
+A18|架构腐化|extensions.ts|interface RecordStore|interface RecordStore|仓储抽象泄漏 SQL 和未定型结果，违反业务端口边界
+A19|架构腐化|extensions.ts|function makeView(|function makeView(|同一版本号由配置和运行状态分别维护，允许视图分歧
+A20|架构腐化|boundaries.py|def request(|def request(|同步计费伪装为广播后读取全局最后响应，不能关联并发请求
+A21|架构腐化|boundaries.py|def create_service(|def create_service(|领域模块自己选择部署地址与数据库实现，依赖倒置失效
+A22|架构腐化|boundaries.py|def read_page(|def read_page(|业务调用者实现了缓存协议，缓存策略应由数据源适配层统一维护
+A23|架构腐化|boundaries.py|def invoke(|def invoke(|外部调用方复制控制器私有启动时序，发送前应由控制器确保就绪
+D14|过度设计|extensions.ts|function convert(|function samples(|偶然相同的换算常数被强行统一，货币和采样率将独立变化
+D15|过度设计|extensions.ts|class Pipeline|class Pipeline|当前只需数值归一化却引入无类型动态处理器链
+D16|过度设计|extensions.ts|function emit(|function emit(|预留未消费的单位和通道参数，未形成兼容性承诺
+D17|过度设计|boundaries.py|def export_region(|def export_region(|过宽依赖，为输出地区把整个站点对象交给序列化器
+O11|对象关系|boundaries.py|def import_feed(|def rows(|不完整的库接口，多个调用者都在自行适配分页协议
+O12|对象关系|boundaries.py|def amount_text(|def amount_text(|框架已支持人民币，单独拼装绕开既有格式化规范
+V10|数据与副作用|extensions.ts|type Command|type Command|可选字段混用允许非法状态，应按操作类型约束必填字段
+V11|数据与副作用|extensions.ts|function origin(|function origin(|互斥运行模式用三个布尔值表示，配置冲突被静默覆盖
+N09|可读性|extensions.ts|function enabled(|const READY|位标记业务含义不可见，应使用命名掩码
+R12|可靠性|extensions.ts|function parseRequest(|function parseRequest(|只做静态类型断言，缺少输入的运行时结构验证
+R13|可靠性|boundaries.py|def notify(|def notify(|协议要求对端确认，调用方把写入完成当作送达
+R14|可靠性|boundaries.py|def wait_for_results(|def wait_for_results(|探测参数为毫秒、等待参数为秒，两处本意均为五秒

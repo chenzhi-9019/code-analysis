@@ -15,8 +15,9 @@ def digest(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-def scan(args, root, history=0):
+def scan(args, root, history=0, *, sensitivity=0.5):
     cmd = [args.binary, "--dir", str(root), "--flow", "--review", "--git-history", str(history)]
+    cmd.extend(["--sensitivity", str(sensitivity)])
     if args.policy:
         cmd += ["--policy", args.policy]
     report = json.loads(subprocess.check_output(cmd))

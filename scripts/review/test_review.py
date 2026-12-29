@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from index import scan, compare, baseline, reachable
+from check_smells import evaluate
 
 
 class Review(unittest.TestCase):
@@ -29,6 +30,21 @@ class Review(unittest.TestCase):
 
     def risks(self, text, ext="c"):
         return {item["rule"] for item in self.review(text, ext)["paths"]}
+
+    def test_smell_pairs(self):
+        report = evaluate(self.args.binary)
+        self.assertEqual(report["rules"], 30)
+        self.assertGreaterEqual(len(report["manual_review"]), 100)
+        for key, group in report["suites"].items():
+            with self.subTest(suite=key):
+                if key == "limits":
+                    self.assertEqual(group["positives"], 9)
+                    self.assertEqual(group["controls"], 9)
+                    continue
+                self.assertFalse(group["misses"])
+                self.assertFalse(group["flagged_controls"])
+        self.assertEqual(len(report["introduced_edges"]), 9)
+        self.assertEqual(report["evolution"]["history"]["commits"], 8)
 
     def test_fixed_resource_witnesses(self):
         root = Path(__file__).resolve().parents[2] / "testdata" / "rules" / "resources"
