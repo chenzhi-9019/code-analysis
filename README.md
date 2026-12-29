@@ -99,6 +99,8 @@ code-analy --dir . --compile-commands build/compile_commands.json --cache-dir .a
 
 ## 开发和回归
 
+[固定测试数据及复现方法](testdata/README.md) 包含八个独立工程、静态缺陷正反例和兼容性快照。
+
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -108,6 +110,6 @@ python scripts/compare_sensitivity.py
 python scripts/noise_profile.py
 ```
 
-`testdata/complex` 包含 10 个目标位置。需要更新预期快照时，运行 `python scripts/update_golden.py` 并人工检查 9 份 JSON 的差异。`testdata/labels/expected.json` 中的历史标注优先按限定符号名匹配，仅在缺少符号信息时使用行号容差。
+`testdata/regression/complex` 包含 10 个目标位置。需要更新预期快照时，运行 `python scripts/update_golden.py` 并人工检查 9 份 JSON 的差异。`testdata/regression/labels/expected.json` 中的历史标注优先按限定符号名匹配，仅在缺少符号信息时使用行号容差。
 
 实现分为 `crates/cli`（选项、工程上下文和报告）、`crates/lang`（语言解析、缓存与局部控制流）、`crates/core`（事实、规则、符号和依赖图）。详见 [架构说明](docs/arch.md) 和 [变更记录](CHANGELOG.md)。

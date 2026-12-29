@@ -1,6 +1,0 @@
-[package]
-name="sample"
-version="0.1.0"
-[[bin]]
-name="sample"
-path="main.rs"

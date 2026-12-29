@@ -338,7 +338,7 @@ fn unused_abstraction(facts: &Facts) -> Vec<Finding> {
 /// 入口与测试入口不参与 `unused_abstraction`。
 ///
 /// 不再按 `_` 前缀豁免：Python/Go 的 `_` 只是「私有」约定，与「是否被用到」无关
-/// （评审证据：`testdata/complex` 的 `_coerce_legacy_channel` 因该豁免被漏报）。
+/// （评审证据：`testdata/regression/complex` 的 `_coerce_legacy_channel` 因该豁免被漏报）。
 fn exempt_from_unused(func: &Func) -> bool {
     let name = func.name.as_str();
     name.is_empty()

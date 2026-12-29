@@ -64,7 +64,7 @@ flowchart LR
   CLI -->|"JSON (stdout)"| CI2["CI 断言 / 后续工具"]
   CLI -->|"摘要 (stderr)"| U
   CLI -.->|"读取"| REPO["被分析的代码仓库"]
-  TD["testdata（样例 + complex 工程 + golden）"] -.->|"回归输入"| CLI
+  TD["testdata（projects、rules、regression）"] -.->|"回归输入"| CLI
 ```
 
 ## 4. 逻辑架构与技术选型

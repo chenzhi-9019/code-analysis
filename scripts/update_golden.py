@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""重新生成 testdata/golden/*.json。
+"""重新生成 testdata/regression/golden/*.json。
 
 golden 只保留可稳定断言的字段：rule_id / file / line / end / severity / confidence。
 浮点分数、耗时、扫描统计一律不写入——否则调一次阈值就会让 golden 假红。
@@ -18,16 +18,16 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GOLDEN = ROOT / "testdata" / "golden"
+GOLDEN = ROOT / "testdata" / "regression" / "golden"
 KEEP = ("rule_id", "file", "line", "end", "severity", "confidence")
 
 
 def sample_dirs() -> list[Path]:
     dirs: list[Path] = []
-    samples = ROOT / "testdata" / "samples"
+    samples = ROOT / "testdata" / "regression" / "samples"
     if samples.is_dir():
         dirs.extend(sorted(p for p in samples.iterdir() if p.is_dir()))
-    complex_dir = ROOT / "testdata" / "complex"
+    complex_dir = ROOT / "testdata" / "regression" / "complex"
     if complex_dir.is_dir():
         dirs.append(complex_dir)
     return dirs

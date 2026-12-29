@@ -30,6 +30,17 @@ class Review(unittest.TestCase):
     def risks(self, text, ext="c"):
         return {item["rule"] for item in self.review(text, ext)["paths"]}
 
+    def test_fixed_resource_witnesses(self):
+        root = Path(__file__).resolve().parents[2] / "testdata" / "rules" / "resources"
+        risks = scan(self.args, root)["paths"]
+        actual = sorted((p["file"], p["rule"], p["resource"], p["origin"], p["path"][-1]) for p in risks)
+        self.assertEqual(actual, [
+            ("cleanup.c", "double_release_candidate", "name", 22, 24),
+            ("cleanup.c", "possibly_uninitialized", "counter", 16, 18),
+            ("cleanup.c", "resource_exit_candidate", "buf", 4, 5),
+            ("ownership.cpp", "release_mismatch", "data", 2, 3),
+        ])
+
     def test_uninitialized(self):
         body = "int f(int x){\n int a;\n if(x) a=3;\n return a;\n}"
         self.assertIn("possibly_uninitialized", self.risks(body))

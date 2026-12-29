@@ -2,7 +2,7 @@
 """比较三档 `--sensitivity` 在人工标注集上的命中表现。
 
 数据来源：
-  * 标注集 `testdata/labels/expected.json`（TP / FP 各带 rule_id + file + symbol 锚点）。
+  * 标注集 `testdata/regression/labels/expected.json`（TP / FP 各带 rule_id + file + symbol 锚点）。
   * 每次跑 `target/debug/code-analy --dir crates --worker-num 8 --sensitivity <s>`，
     解析其 stdout 的 JSON（version=3）。
 
@@ -29,7 +29,7 @@ LINE_TOLERANCE = 2
 SCAN_DIR = "crates"
 WORKER_NUM = "8"
 EXE_NAMES: tuple[str, ...] = ("code-analy.exe", "code-analy")
-LABELS_REL = Path("testdata") / "labels" / "expected.json"
+LABELS_REL = Path("testdata") / "regression" / "labels" / "expected.json"
 
 
 def repo_root() -> Path:

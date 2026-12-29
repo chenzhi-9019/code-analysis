@@ -32,8 +32,8 @@ python scripts/review/index.py --index index.json --query crates/core/src/review
 ```bash
 cargo test --workspace --locked
 cargo build --release --locked
-python scripts/matrix.py target/release/code-analy
+cargo test --locked -p code-analy-cli --test handwritten
 python scripts/review/test_review.py
 ```
 
-Windows 指定 .exe，专项测试可设置 CODE_ANALY。矩阵支持在二进制参数后指定语言子集。每语言 10 种参数数目 × 5 × 5 种操作符 × 5 种流程结构 × 20 组值和条件。每种语言校验 25,000 个不同源码摘要、参数数目、复杂度和参数告警、CFG 入口与边界，另有 10 个含入口与实现的独立小工程，检查模块与调用。总计 200,080 个生成场景。只验证扫描行为，不编译执行样本，不代表真实缺陷准确率。专项测试单独检查图、误报豁免、Git 对比和生命周期。
+测试数据按[可运行工程、静态缺陷和既有回归](../testdata/README.md)分组。专项测试可设置 CODE_ANALY 指向发布二进制。项目使用固定源码和明确断言，已移除参数组合矩阵。旧的组合数不计入手写用例数。

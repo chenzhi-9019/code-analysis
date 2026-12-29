@@ -75,19 +75,19 @@ fn normalise(report: &Value) -> Value {
 fn fixture_dir(name: &str) -> PathBuf {
     let root = repo_root();
     if name == "complex" {
-        root.join("testdata/complex")
+        root.join("testdata/regression/complex")
     } else {
-        root.join("testdata/samples").join(name)
+        root.join("testdata/regression/samples").join(name)
     }
 }
 
 #[test]
 fn golden_files_match_cli_output() {
-    let golden_dir = repo_root().join("testdata/golden");
+    let golden_dir = repo_root().join("testdata/regression/golden");
     let mut checked = 0;
 
     let mut entries: Vec<PathBuf> = std::fs::read_dir(&golden_dir)
-        .expect("testdata/golden 应存在")
+        .expect("testdata/regression/golden 应存在")
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
