@@ -307,9 +307,13 @@ fn unused_abstraction(facts: &Facts) -> Vec<Finding> {
         .funcs
         .iter()
         .filter_map(|f| {
-            // 三处豁免都是「不可能是死代码」的结构性事实：
-            // trait 实现由 trait 决定何时被调用；pub 跨 crate 可见；单行函数不值得一条噪声。
-            if f.in_trait_impl || f.is_public || f.in_test_module || f.loc() <= 2 {
+            // 同文件中作为实参传递的函数可能被间接调用。
+            if f.in_trait_impl
+                || f.is_public
+                || f.in_test_module
+                || f.passed_as_argument
+                || (f.loc() <= 2 && !f.file.ends_with(".c"))
+            {
                 return None;
             }
             if exempt_from_unused(f)
@@ -385,7 +389,7 @@ fn feature_envy(facts: &Facts, thresholds: &Thresholds) -> Vec<Finding> {
         .collect()
 }
 
-/// 共享参数要求顺序、名称及已知类型一致。相同函数组的重叠窗口只报一次。
+/// 共享参数要求名称及已知类型一致。相同函数组的重叠窗口只报一次。
 fn data_clumps(facts: &Facts, thresholds: &Thresholds) -> Vec<Finding> {
     let mut groups: BTreeMap<_, Vec<usize>> = BTreeMap::new();
     for (i, f) in facts
@@ -395,7 +399,9 @@ fn data_clumps(facts: &Facts, thresholds: &Thresholds) -> Vec<Finding> {
         .filter(|(_, f)| !f.in_test_module)
     {
         for window in f.parameters.windows(3) {
-            let group = groups.entry((&f.file, window)).or_default();
+            let mut key = window.to_vec();
+            key.sort();
+            let group = groups.entry((&f.file, key)).or_default();
             if group.last() != Some(&i) {
                 group.push(i);
             }

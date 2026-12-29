@@ -69,7 +69,13 @@ def examine(facts, sources, config):
             b = blocks[idx]
             line = b["line"]
             path = trail + (line,)
-            text = sources[file][line-1].strip()
+            text = sources[file][line-1]
+            operations = calls[key, line]
+            if b.get("byte_range"):
+                start, end = b["byte_range"]
+                text = text.encode("utf8")[start:end].decode("utf8")
+                operations = [op for op in operations if start < op["column"] <= end]
+            text = text.strip()
             if b["kind"] in ("declaration", "expression_statement", "local_variable_declaration"):
                 alloc = re.search(r"\b(\w+)\s*=\s*new\s+[\w:]+\s*(\[)?", text)
                 delete = re.match(r"delete\s*(\[\])?\s*(\w+)\s*;", text)
@@ -91,9 +97,9 @@ def examine(facts, sources, config):
                 aliases[alias[1]] = aliases.get(alias[2], alias[2])
             for name in b["uses"]:
                 var = aliases.get(name, name)
-                if var in held and held[var][2] and not calls[key, line] and not delete:
+                if var in held and held[var][2] and not operations and not delete:
                     emit("use_after_release_candidate", var, path, held[var][1])
-            for c in sorted(calls[key, line], key=lambda x: x["column"]):
+            for c in sorted(operations, key=lambda x: x["column"]):
                 name = c["name"]
                 op = summaries.get(c.get("target"), name)
                 raw = argument(text, name) or c["receiver"]

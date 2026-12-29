@@ -89,6 +89,7 @@ pub fn enrich(root: Node<'_>, src: &str, funcs: &mut [Func], include_flow: bool)
         .enumerate()
         .filter_map(|(n, s)| s.trim().is_empty().then_some(n + 1))
         .collect::<BTreeSet<_>>();
+    let mut callbacks = BTreeSet::new();
     let mut flows = vec![];
     walk(root, &mut |n| {
         if matches!(
@@ -101,6 +102,11 @@ pub fn enrich(root: Node<'_>, src: &str, funcs: &mut [Func], include_flow: bool)
             // 同一物理行可以同时包含代码和行尾注释。
             let end = n.end_position();
             code.extend(n.start_position().row + 1..=end.row + usize::from(end.column > 0));
+        }
+        if n.kind() == "argument_list" {
+            for arg in named(n).filter(|a| a.kind() == "identifier") {
+                callbacks.insert(text(arg, src));
+            }
         }
         if !function(n.kind()) {
             return;
@@ -166,6 +172,7 @@ pub fn enrich(root: Node<'_>, src: &str, funcs: &mut [Func], include_flow: bool)
         }
     });
     for f in funcs {
+        f.passed_as_argument = callbacks.contains(f.name.as_str());
         f.comment_lines = comments.range(f.start..=f.end).count() as u32;
         f.blank_lines = blanks.range(f.start..=f.end).count() as u32;
         f.code_lines = code
@@ -188,7 +195,9 @@ fn block(n: Node<'_>, src: &str) -> Block {
             | "augmented_assignment" => "left",
             "init_declarator" => "declarator",
             "let_declaration" => "pattern",
-            "variable_declarator" | "var_spec" => "name",
+            "variable_declarator" | "var_spec" if x.child_by_field_name("value").is_some() => {
+                "name"
+            }
             _ => "",
         };
         if !field.is_empty() {
@@ -205,11 +214,24 @@ fn block(n: Node<'_>, src: &str) -> Block {
                 }
             }
         }
-        if x.kind() == "identifier" && !writes.contains(&x.id()) {
+        if x.kind() == "identifier"
+            && !writes.contains(&x.id())
+            && !x
+                .parent()
+                .is_some_and(|p| p.child_by_field_name("attribute") == Some(x))
+        {
             names.insert(text(x, src).to_owned());
         }
     });
+    let returned_args = n
+        .named_child(0)
+        .filter(|v| matches!(v.kind(), "call" | "call_expression" | "method_invocation"))
+        .and_then(|v| v.child_by_field_name("arguments"))
+        .map(|args| named(args).map(|a| text(a, src).to_owned()).collect());
     Block {
+        returned_args,
+        byte_range: (n.start_position().row == n.end_position().row)
+            .then_some([n.start_position().column, n.end_position().column]),
         line: n.start_position().row + 1,
         kind: n.kind().to_string(),
         defines: definitions.into_iter().collect(),
@@ -276,7 +298,9 @@ fn build(
         block(n, src)
     };
     b.kind = n.kind().into();
-    b.line = n.start_position().row + 1;
+    if b.line == 0 {
+        b.line = n.start_position().row + 1;
+    }
     blocks.push(b);
     let mut successors = Vec::new();
     match n.kind() {

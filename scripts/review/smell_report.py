@@ -14,7 +14,7 @@ def render(report, labels, root, output):
 
     text = [
         "# 静态扫描逐项结果", "",
-        f"扫描版本 `{report['scanner']}`，灵敏度 {report['sensitivity']}。"
+        f"扫描器自报版本（构建来源见同目录 README） `{report['scanner']}`，灵敏度 {report['sensitivity']}。"
         "缺陷样本与修正对照分别扫描。文件链接指向手写输入。", "",
         "| 分组 | 指定位置命中 | 指定对照无同规则告警 | 额外告警（缺陷版 / 对照版） |",
         "|---|---:|---:|---:|",

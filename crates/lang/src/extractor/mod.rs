@@ -156,6 +156,12 @@ pub fn count_field_access(
     receiver_field: &str,
     param_receivers: &[String],
 ) -> (u32, u32) {
+    let go_receiver = root
+        .parent()
+        .and_then(|p| p.child_by_field_name("receiver"))
+        .and_then(|r| r.named_child(0))
+        .and_then(|d| d.child_by_field_name("name"))
+        .map(|id| text(id, src));
     let mut own = 0u32;
     let mut other = 0u32;
     walk(root, &mut |node| {
@@ -171,7 +177,7 @@ pub fn count_field_access(
             .split(|c: char| !(c.is_alphanumeric() || c == '_'))
             .next()
             .unwrap_or("");
-        if head == "self" || head == "this" {
+        if head == "self" || head == "this" || Some(head) == go_receiver {
             own += 1;
         } else if param_receivers.iter().any(|p| p == head) {
             // 只有「访问了参数上的字段」才算他人数据；`args.dir` 这类局部变量不算——

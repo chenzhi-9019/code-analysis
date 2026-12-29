@@ -1,6 +1,6 @@
 # 静态扫描逐项结果
 
-扫描版本 `code-analy 1.0.4`，灵敏度 0.5。缺陷样本与修正对照分别扫描。文件链接指向手写输入。
+扫描器自报版本（构建来源见同目录 README） `code-analy 1.0.4`，灵敏度 0.5。缺陷样本与修正对照分别扫描。文件链接指向手写输入。
 
 | 分组 | 指定位置命中 | 指定对照无同规则告警 | 额外告警（缺陷版 / 对照版） |
 |---|---:|---:|---:|
@@ -8,7 +8,7 @@
 | structure | 18/18 | 11/11 | 0 / 3 |
 | abstraction | 5/5 | 3/3 | 0 / 0 |
 | lifetime | 12/12 | 10/10 | 13 / 12 |
-| limits | 3/9 | 6/9 | 5 / 4 |
+| limits | 9/9 | 9/9 | 5 / 4 |
 
 ## 固定预期
 
@@ -62,15 +62,15 @@
 | `blocking_under_lock` | [queue.c](lifetime/bad/queue.c) | `pump:jobs:6:8` | 命中 | [未触发](lifetime/good/queue.c) | 持任务锁等待结果 |
 | `blocking_under_lock` | [queue.c](lifetime/bad/queue.c) | `pump:ports:7:8` | 命中 | [未触发](lifetime/good/queue.c) | 持端口锁等待结果 |
 | `lock_order_candidate` | [queue.c](lifetime/bad/queue.c) | `drain:jobs:pump@7:15` | 命中 | [未触发](lifetime/good/queue.c) | 两个入口以相反顺序获取锁 |
-| `overwritten_assignment` | [names.py](limits/bad/names.py#L2) | `2` | 漏报 | [未触发](limits/good/names.py) | 属性名和局部变量同名，属性读取并未使用旧局部值 |
-| `overwritten_assignment` | [command.java](limits/bad/command.java#L3) | `3` | 命中 | [误报](limits/good/command.java) | 未初始化声明与带初值的声明需要区别 |
-| `unused_abstraction` | [callback.py](limits/bad/callback.py#L1) | `1` | 命中 | [误报](limits/good/callback.py) | 注册到 map 的回调只被当作参数传递 |
-| `unused_abstraction` | [record.c](limits/bad/record.c#L9) | `9` | 漏报 | [未触发](limits/good/record.c) | 只有一行的私有死代码 |
+| `overwritten_assignment` | [names.py](limits/bad/names.py#L2) | `2` | 命中 | [未触发](limits/good/names.py) | 属性名和局部变量同名，属性读取并未使用旧局部值 |
+| `overwritten_assignment` | [command.java](limits/bad/command.java#L3) | `3` | 命中 | [未触发](limits/good/command.java) | 未初始化声明与带初值的声明需要区别 |
+| `unused_abstraction` | [callback.py](limits/bad/callback.py#L1) | `1` | 命中 | [未触发](limits/good/callback.py) | 注册到 map 的回调只被当作参数传递 |
+| `unused_abstraction` | [record.c](limits/bad/record.c#L9) | `9` | 命中 | [未触发](limits/good/record.c) | 只有一行的私有死代码 |
 | `resource_exit_candidate` | [record.c](limits/bad/record.c) | `open_record:record:4:5` | 命中 | [未触发](limits/good/record.c) | 修复版通过跨函数释放封装清理 |
-| `resource_exit_candidate` | [inline.c](limits/bad/inline.c) | `copy_row:p:3:3` | 漏报 | [未触发](limits/good/inline.c) | 申请、退出、释放写在同一行 |
-| `feature_envy` | [envy.go](limits/bad/envy.go#L6) | `6` | 漏报 | [未触发](limits/good/envy.go) | 方法使用 Go 接收者 i，主要操作另一对象的数据 |
-| `single_use_forwarder` | [bridge.c](limits/bad/bridge.c#L3) | `3` | 漏报 | [误报](limits/good/bridge.c) | 多次调用的薄转发与必要的旧接口参数适配 |
-| `data_clumps` | [clumps.ts](limits/bad/clumps.ts#L1) | `1` | 漏报 | [未触发](limits/good/clumps.ts) | 同一组三个参数的顺序在多个函数间改变 |
+| `resource_exit_candidate` | [inline.c](limits/bad/inline.c) | `copy_row:p:3:3` | 命中 | [未触发](limits/good/inline.c) | 申请、退出、释放写在同一行 |
+| `feature_envy` | [envy.go](limits/bad/envy.go#L6) | `6` | 命中 | [未触发](limits/good/envy.go) | 方法使用 Go 接收者 i，主要操作另一对象的数据 |
+| `single_use_forwarder` | [bridge.c](limits/bad/bridge.c#L3) | `3` | 命中 | [未触发](limits/good/bridge.c) | 多次调用的薄转发与必要的旧接口参数适配 |
+| `data_clumps` | [clumps.ts](limits/bad/clumps.ts#L1) | `1` | 命中 | [未触发](limits/good/clumps.ts) | 同一组三个参数的顺序在多个函数间改变 |
 
 ## 需要结合上下文判断的对照
 

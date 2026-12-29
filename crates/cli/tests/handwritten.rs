@@ -257,3 +257,24 @@ fn forwarding_layers_are_removed_together() {
     assert!(hits(&after, "single_use_forwarder").is_empty());
     assert!(hits(&after, "unused_abstraction").is_empty());
 }
+
+#[test]
+fn review_edge_cases_keep_their_paired_controls() {
+    let bad = scan("smells/limits/bad", None);
+    let good = scan("smells/limits/good", None);
+    for (rule, file, line) in [
+        ("overwritten_assignment", "names.py", 2),
+        ("overwritten_assignment", "command.java", 3),
+        ("feature_envy", "envy.go", 6),
+        ("unused_abstraction", "record.c", 9),
+        ("unused_abstraction", "callback.py", 1),
+        ("single_use_forwarder", "bridge.c", 3),
+        ("data_clumps", "clumps.ts", 1),
+    ] {
+        assert!(hits(&bad, rule).contains(&(file, line)), "{rule} {file}");
+        assert!(
+            !hits(&good, rule).iter().any(|(path, _)| *path == file),
+            "{rule} {file}"
+        );
+    }
+}

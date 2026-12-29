@@ -51,6 +51,8 @@ impl Lang {
 /// 一个函数（或方法）的结构事实。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Func {
+    #[serde(skip)]
+    pub passed_as_argument: bool,
     #[serde(default)]
     pub comment_lines: u32,
     #[serde(default)]
@@ -181,6 +183,10 @@ pub struct Flow {
 }
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Block {
+    #[serde(default)]
+    pub byte_range: Option<[usize; 2]>,
+    #[serde(skip)]
+    pub returned_args: Option<Vec<String>>,
     pub line: usize,
     pub kind: String,
     pub successors: Vec<usize>,

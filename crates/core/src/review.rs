@@ -109,7 +109,10 @@ pub fn analyze(facts: &Facts, policy: &Policy) -> Vec<Finding> {
     for c in &facts.calls {
         calls.entry(&c.caller).or_insert_with(Vec::new).push(c);
         if let Some(t) = &c.target {
-            *incoming.entry(t).or_insert(0usize) += 1;
+            incoming
+                .entry(t)
+                .or_insert_with(BTreeSet::new)
+                .insert(&c.caller);
         }
     }
     let flows: BTreeMap<_, _> = facts.flows.iter().map(|f| (&f.function, f)).collect();
@@ -132,9 +135,15 @@ pub fn analyze(facts: &Facts, policy: &Policy) -> Vec<Finding> {
             continue;
         };
         if call.target.as_ref().is_some_and(|t| t != &id)
-            && incoming.get(&id) == Some(&1)
+            && incoming.get(&id).is_some_and(|sites| sites.len() == 1)
             && call.argc == Some(f.params as usize)
             && flow.blocks.len() == 1
+            && flow.blocks[0].returned_args.as_ref().is_some_and(|args| {
+                args.iter().map(String::as_str).eq(f
+                    .parameters
+                    .iter()
+                    .map(|p| p.split(':').next().unwrap_or_default()))
+            })
             && flow.blocks[0].kind.starts_with("return")
             && !f.token_bag.iter().any(|s| {
                 matches!(
@@ -143,7 +152,7 @@ pub fn analyze(facts: &Facts, policy: &Policy) -> Vec<Finding> {
                 )
             })
         {
-            out.push(issue(&f.file,f.start,"single_use_forwarder",format!("{} 仅发现一个已解析调用点，单句返回 {} 的结果。若没有隔离变化、转换协议或稳定接口的作用，考虑内联；保留必要扩展点",f.qualified,call.name)));
+            out.push(issue(&f.file,f.start,"single_use_forwarder",format!("{} 仅发现一个已解析调用方，参数原序转发，单句返回 {} 的结果。若没有隔离变化、转换协议或稳定接口的作用，考虑内联；保留必要扩展点",f.qualified,call.name)));
         }
     }
     out

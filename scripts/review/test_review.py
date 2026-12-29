@@ -40,7 +40,6 @@ class Review(unittest.TestCase):
                 if key == "limits":
                     self.assertEqual(group["positives"], 9)
                     self.assertEqual(group["controls"], 9)
-                    continue
                 self.assertFalse(group["misses"])
                 self.assertFalse(group["flagged_controls"])
         self.assertEqual(len(report["introduced_edges"]), 9)
@@ -70,6 +69,24 @@ class Review(unittest.TestCase):
         code = "void run(int a){\n char *p=malloc(2);\n if(a)return;\n free(p);\n}"
         self.assertIn("resource_exit_candidate", self.risks(code))
         self.assertFalse(self.risks(code.replace("if(a)return;", "")))
+
+    def test_inline_utf8(self):
+        code = "void run(int skip){ /* 中文 */ void *p=malloc(8); if(skip)return; free(p); }"
+        self.assertIn("resource_exit_candidate", self.risks(code))
+        safe = "void run(int skip){ /* 中文 */ void *p=malloc(8); if(skip){ free(p); return; } free(p); }"
+        self.assertFalse(self.risks(safe))
+
+    def test_inline_two_resources(self):
+        risks = self.risks("void f(){ void *p=malloc(1); void *q=malloc(2); free(q); free(p); }")
+        self.assertFalse(risks)
+
+    def test_forward_transforms(self):
+        for args in ("b,a", "a,a", "a,b*2", "a,0"):
+            code = ("static int pack(int a,int b){ return a+b; }\n"
+                    "static int adapt(int a,int b){ return pack("+args+"); }\n"
+                    "int main(){ return adapt(3,4); }")
+            with self.subTest(args=args):
+                self.assertNotIn("single_use_forwarder", {f["rule_id"] for f in self.review(code)["findings"]})
 
     def test_alias(self):
         self.assertFalse(self.risks("void f(){\n char *p=malloc(8);\n char *q=p;\n free(q);\n}"))
