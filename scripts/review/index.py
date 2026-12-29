@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from paths import examine
 from design import design
+from signals import detect
 
 
 def digest(data):
@@ -65,7 +66,7 @@ def scan(args, root, history=0, *, sensitivity=0.5):
                 m = re.search(r'\b'+re.escape(state)+r'\s*=\s*([\w.:]+)', line)
                 if m:
                     transitions.append([path, i, state, m[1]])
-    return dict(index_version=1, files=file_hashes, architecture=design(facts, model), summary=report["summary"], nodes=nodes, calls=edges,
+    return dict(index_version=1, signals=detect(facts, sources), files=file_hashes, architecture=design(facts, model), summary=report["summary"], nodes=nodes, calls=edges,
                 dependencies=deps, findings=report["findings"], paths=risks,
                 summaries=summaries, compiler=compiler, state_assignments=transitions,
                 coverage=dict(total_calls=len(facts["calls"]), resolved_calls=len(edges),

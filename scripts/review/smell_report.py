@@ -36,12 +36,14 @@ def render(report, labels, root, output):
         good = link(root / suite / "good", file, caption=flag)
         text.append(f"| `{rule}` | {bad} | `{where}` | {hit} | {good} | {row['reason']} |")
     text.extend(["", "## 需要结合上下文判断的对照", "",
-                 "已由分析器读取并核对两个源码锚点。没有对应的专门规则，不能根据其他告警认定命中。", "",
-                 "| 编号 | 类别 | 缺陷位置 | 对照位置 | 人工检查依据 |", "|---|---|---|---|---|"])
+                 "已由分析器读取并核对两个源码锚点。结构信号按规则和行号校验，修正文件须无同规则告警。业务结论需要人工确认。", "",
+                 "| 编号 | 类别 | 缺陷位置 | 对照位置 | 结构信号 | 人工检查依据 |", "|---|---|---|---|---|---|"])
     for case in report["manual_review"]:
+        signal = case.get("signal")
+        proof = link(root / "context/bad", case["file"], signal["line"], signal["rule"]) if signal else "—"
         links = []
         for side in ("bad", "good"):
             file, line = case["file"], case[side + "_line"]
             links.append(link(root / "context" / side, file, line, f"{file}:{line}"))
-        text.append(f"| {case['id']} | {case['family']} | {links[0]} | {links[1]} | {case['contract']} |")
+        text.append(f"| {case['id']} | {case['family']} | {links[0]} | {links[1]} | {proof} | {case['contract']} |")
     output.write_text("\n".join(text)+"\n", encoding="utf8")

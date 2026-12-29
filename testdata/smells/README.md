@@ -79,3 +79,11 @@ python scripts/review/test_review.py
 - --sensitivity 0.0 和 --sensitivity 1.0 对照同一份默认预期，两档均出现差异，预期退出 1。
 - --markdown testdata/smells/results.md 可刷新逐例实测报告。预期和样本始终手写。报告输出、历史回放与打分逻辑均不修改规则。
 - 只扫描单个工程可使用 `code-analy --dir testdata/smells/structure/bad --review --flow --policy testdata/smells/structure/policy.json`。仅二进制不会执行 Python 分层与路径规则。
+
+## 重新发布的 v1.0.4
+
+旧构建对应提交 addebe63，本文中“原发布版”指该提交。重新发布后应使用同一标签下的二进制和 scripts/review 目录。仅下载二进制时，Python 配套规则不会执行。
+
+[19 项结构信号](context/signals.psv)单独核对，规则定义见 [signals.py](../../scripts/review/signals.py)。索引的 signals 列出文件、行号、规则、建议和低置信度标记。Python 使用 AST，Java、JS 和 TS 使用去注释和字符串后的类结构或扫描器函数范围。未做类型推导，模板插值、正则字面量、同一行多个函数、跨文件实现及框架生命周期都可能影响结果。扫描不执行样本。
+
+例如 dual_write 提醒检查写入和事件发布的原子性，已有事务协调时可以保留。empty_inheritance 提醒检查三层空子类，框架要求的标记类型需要保留。另有 81 组尚未绑定专门信号。100 组的业务判断都需要复核，不计入 55 个原有规则目标。

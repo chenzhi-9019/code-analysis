@@ -88,6 +88,16 @@ def review_anchors(sides):
             case[side+"_line"] = text[:text.index(anchor)].count("\n")+1
     for data in sides.values():
         require({c["file"] for c in cases} == set(data["files"]), "unlabelled context file")
+    by_id = {x["id"]: x for x in cases}
+    for label in read_table(ROOT / "context/signals.psv"):
+        case = by_id[label["id"]]
+        rule = label["rule"]
+        require("signal" not in case, f"duplicate signal {label}")
+        def matches(side):
+            return [r for r in sides[side]["signals"] if r["rule"] == rule and r["file"] == case["file"]]
+        found = [r for r in matches("bad") if r["line"] == int(label["line"])]
+        require(len(found) == 1 and not matches("good"), f"signal mismatch {label}")
+        case["signal"] = found[0]
     return cases
 
 
@@ -162,7 +172,8 @@ def main():
             print("  misses:", group["misses"], "flagged controls:", group["flagged_controls"])
             failed |= name != "limits" or args.strict
     print("Cochange candidates:", report["evolution"]["partial"], "after completion:", report["evolution"]["complete"])
-    print("Unscored context pairs:", len(report["manual_review"]))
+    print("Context pairs requiring human review:", len(report["manual_review"]),
+          "with verified structural signals:", sum("signal" in c for c in report["manual_review"]))
     print("Additional alerts outside labelled targets are listed in the JSON report.")
     raise SystemExit(int(failed))
 

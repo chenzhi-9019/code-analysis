@@ -35,6 +35,7 @@ class Review(unittest.TestCase):
         report = evaluate(self.args.binary)
         self.assertEqual(report["rules"], 30)
         self.assertGreaterEqual(len(report["manual_review"]), 100)
+        self.assertGreaterEqual(len({c["signal"]["rule"] for c in report["manual_review"] if "signal" in c}), 19)
         for key, group in report["suites"].items():
             with self.subTest(suite=key):
                 if key == "limits":
@@ -87,6 +88,25 @@ class Review(unittest.TestCase):
                     "int main(){ return adapt(3,4); }")
             with self.subTest(args=args):
                 self.assertNotIn("single_use_forwarder", {f["rule_id"] for f in self.review(code)["findings"]})
+
+    def test_signal_controls(self):
+        code = """function read(events) {
+          // try {} catch (error) {}
+          const doc = "Promise.all(items.map(x => f(x)))";
+          events.on("open", run);
+          return () => events.off("open", run);
+        }"""
+        self.assertFalse(self.review(code, "js")["signals"])
+
+    def test_generic_and_inheritance_controls(self):
+        code = """class Box<T> { value: T; }
+        class B extends Box<number> {}
+        class C extends B { status = 4; }
+        class D extends C {}"""
+        self.assertFalse(self.review(code, "ts")["signals"])
+
+    def test_python_immutable_default(self):
+        self.assertFalse(self.review("def get(key, options=()): return options", "py")["signals"])
 
     def test_alias(self):
         self.assertFalse(self.risks("void f(){\n char *p=malloc(8);\n char *q=p;\n free(q);\n}"))
