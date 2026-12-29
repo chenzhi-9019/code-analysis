@@ -1,0 +1,12 @@
+{
+  "layers": {
+    "domain": {"paths": ["src/domain"], "allow": []},
+    "service": {"paths": ["src/service"], "allow": ["domain", "driver"]},
+    "driver": {"paths": ["src/driver"], "allow": []}
+  },
+  "preserve": ["driver"],
+  "resources": {"AllocMessage": ["FreeMessage"]},
+  "transfers": ["SendMessage"],
+  "state_variables": ["state"],
+  "must_check": ["InitSession"]
+}

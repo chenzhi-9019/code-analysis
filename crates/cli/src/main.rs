@@ -29,6 +29,15 @@ struct Cli {
     /// 在 JSON 里附带结构事实（函数/类型/模块/引用/调用点）
     #[arg(long)]
     dump_facts: bool,
+    /// 扩展结构、控制流及过度设计候选审查
+    #[arg(long)]
+    review: bool,
+    /// JSON 架构约束，开启扩展审查
+    #[arg(long)]
+    policy: Option<PathBuf>,
+    /// 只输出指定文件或目录下的告警；仍索引整个 --dir
+    #[arg(long)]
+    focus: Vec<PathBuf>,
 
     /// 读取 compile_commands.json 的包含路径与 -x 语言选项
     #[arg(long)]
@@ -163,7 +172,7 @@ fn run(cli: &Cli, workers: usize) -> Result<ExitCode, String> {
         .transpose()?;
     let options = code_analy_lang::parser::ParseOptions {
         cache: cli.cache_dir.as_deref(),
-        flow: cli.flow,
+        flow: cli.flow || cli.review || cli.policy.is_some(),
     };
     let out = code_analy_lang::parser::extract_configured(dir, &scan.files, workers, &options);
     if options.cache.is_some() {
@@ -181,6 +190,30 @@ fn run(cli: &Cli, workers: usize) -> Result<ExitCode, String> {
     let skipped_clone_pairs = coverage.skipped_pairs;
     findings.extend(duplicates);
     findings.extend(code_analy_core::graph::analyze(&mut facts, &settings));
+    if cli.review || cli.policy.is_some() {
+        let policy = match &cli.policy {
+            Some(path) => serde_json::from_slice(&std::fs::read(path).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?,
+            None => Default::default(),
+        };
+        findings.extend(code_analy_core::review::analyze(&facts, &policy));
+    }
+    for path in &cli.focus {
+        if !facts
+            .modules
+            .iter()
+            .any(|m| std::path::Path::new(&m.id).starts_with(path))
+        {
+            return Err(format!("unknown focus: {}", path.display()));
+        }
+    }
+    if !cli.focus.is_empty() {
+        findings.retain(|f| {
+            cli.focus
+                .iter()
+                .any(|p| std::path::Path::new(&f.loc.file).starts_with(p))
+        });
+    }
     let incomplete = scan.files.is_empty()
         || parse_stats.read_errors + parse_stats.parse_errors + parse_stats.unsupported > 0
         || skipped_clone_pairs > 0;

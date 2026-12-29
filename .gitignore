@@ -16,3 +16,4 @@ Thumbs.db
 /out.json
 /out*.json
 /*.err
+__pycache__/

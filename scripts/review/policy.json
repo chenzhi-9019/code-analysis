@@ -1,0 +1,5 @@
+{
+  "forbidden": [["src/domain", "src/driver"]],
+  "boundaries": ["src/driver"],
+  "max_fan_out": 10
+}
