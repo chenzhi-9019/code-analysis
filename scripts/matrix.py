@@ -1,6 +1,6 @@
 """Deterministic generated AST/CFG/threshold integration cases (no source execution)."""
 import hashlib
-import itertools
+import csv
 import json
 import subprocess
 import sys
@@ -46,22 +46,27 @@ def scan(binary, root):
     return data
 
 
+FIXTURES = Path(__file__).resolve().parents[1] / "testdata" / "review"
+
+
 def unit(lang, binary):
     seen = set()
-    ops = "+-*^|"
-    cases = list(itertools.product(range(1, 11), ops, ops, range(5), range(20)))
+    with (FIXTURES / "cases.csv").open(encoding="utf8") as manifest:
+        cases = [(int(n), a, b, int(shape), int(pred), bool(int(args)), bool(int(complexity)))
+                 for n,a,b,shape,pred,args,complexity in list(csv.reader(manifest))[1:]]
+    assert len(cases) == 25000
     for offset in range(0, len(cases), 100):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             expected = {}
             for j, case in enumerate(cases[offset:offset+100]):
                 path = f'f{j}.{LANG[lang]}'
-                src = generate(lang, *case)
+                src = generate(lang, *case[:5])
                 if lang == "java":
                     src = f"class Test{j} {{\n{src}}}\n"
                 if lang == "go":
                     src = "package sample\n" + src
-                seen.add(hashlib.sha256(generate(lang, *case).encode()).digest())
+                seen.add(hashlib.sha256(generate(lang, *case[:5]).encode()).digest())
                 (root / path).write_text(src, encoding="utf8")
                 expected[path] = case
             report = scan(binary, root)
@@ -72,10 +77,10 @@ def unit(lang, binary):
             assert len(facts["funcs"]) == len(expected)
             for f in facts["funcs"]:
                 path = f["file"]
-                n, _, _, shape, _ = expected.pop(path)
+                n, _, _, shape, _, args, complex_case = expected.pop(path)
                 assert f["params"] == n and f["name"] == "compute", (lang, f)
-                assert (path in complex_files) == (shape == 4), (lang, shape, f["cog_complexity"])
-                assert (path in flagged) == (n >= 7), (lang, n, flagged)
+                assert (path in complex_files) == complex_case, (lang, shape, f["cog_complexity"])
+                assert (path in flagged) == args, (lang, n, flagged)
                 flow = flows[f"{path}:{f['start']}:{f['qualified']}"]
                 blocks = flow["blocks"]
                 assert flow["entry"] is not None and len(blocks) >= 1 + shape, (lang, shape, flow)
@@ -111,6 +116,9 @@ def project(lang, binary, n):
     elif lang in ("js", "ts"):
         files["calc."+ext] = "export " + impl
         files["package.json"] = '{"type":"module"}'
+    if n == 7:
+        fixed = FIXTURES / "projects" / lang
+        files = {p.name:p.read_text(encoding="utf8") for p in fixed.iterdir() if p.is_file()}
     with tempfile.TemporaryDirectory() as tmp:
         for name, src in files.items():
             (Path(tmp) / name).write_text(src+"\n", encoding="utf8")
